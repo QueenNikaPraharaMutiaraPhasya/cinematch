@@ -1,0 +1,14 @@
+
+=== train_data.jsonl ===
+Total film saran (K1): 33952
+  liked = 0: 2002 (5.9%)
+  liked = 1: 26341 (77.6%)
+  liked = 2: 5609 (16.5%)
+Contoh satu label mentah: {'suggested': 1, 'seen': 0, 'liked': 1}
+
+=== test_data.jsonl ===
+Total film saran (K1): 4210
+  liked = 0: 265 (6.3%)
+  liked = 1: 3180 (75.5%)
+  liked = 2: 765 (18.2%)
+Contoh satu label mentah: {'suggested': 1, 'seen': 2, 'liked': 2}

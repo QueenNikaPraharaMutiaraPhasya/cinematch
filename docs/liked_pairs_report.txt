@@ -1,0 +1,18 @@
+Baris label dari data mentah: 38162
+Duplikat kunci di label: 0
+Pasangan di pairs.csv: 37247
+Pasangan tanpa label liked: 0
+
+=== TRAIN (pasangan yang dipakai) ===
+Jumlah pasangan: 33246
+  liked = 0: 1947 (5.9%)
+  liked = 1: 25853 (77.8%)
+  liked = 2: 5446 (16.4%)
+Dialog dengan minimal 1 film liked=0: 1480 dari 9566
+
+=== TEST (pasangan yang dipakai) ===
+Jumlah pasangan: 4001
+  liked = 0: 249 (6.2%)
+  liked = 1: 3033 (75.8%)
+  liked = 2: 719 (18.0%)
+Dialog dengan minimal 1 film liked=0: 179 dari 1229

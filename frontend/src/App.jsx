@@ -47,6 +47,17 @@ async function requestRecommendations({ query, k, n }, signal) {
   return response.json()
 }
 
+async function requestSentiment(text, signal) {
+  const response = await fetch(`${API_URL}/sentiment`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+    signal,
+  })
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  return response.json()
+}
+
 function HowItWorks() {
   return (
     <section className="howto section-block" id="how-it-works" aria-label="Cara kerja">
@@ -71,8 +82,26 @@ function NeighborContext({ text }) {
   const shown = long && !expanded ? `${text.slice(0, CONTEXT_PREVIEW).trimEnd()}…` : text
   return <p className="nb-context">“{shown}”{long && <> <button type="button" className="link-button" onClick={() => setExpanded(!expanded)}>{expanded ? 'ringkas' : 'selengkapnya'}</button></>}</p>
 }
+const SENTIMENT_INFO = {
+  POSITIVE: { icon: '😊', text: 'POSITIF', cls: 'positive' },
+  NEUTRAL: { icon: '😐', text: 'NETRAL', cls: 'neutral' },
+  NEGATIVE: { icon: '😞', text: 'NEGATIF', cls: 'negative' },
+}
 
-function Results({ result }) {
+function SentimentBadge({ sentiment }) {
+  if (!sentiment) return null
+  const info = SENTIMENT_INFO[sentiment.label] ?? SENTIMENT_INFO.NEUTRAL
+  return (
+    <div className={`sentiment-badge ${info.cls}`}>
+      <span className="eyebrow">// SENTIMENT ANALYSIS</span>
+      <span>
+        {info.icon} Sentimen query: <strong>{info.text}</strong> (skor model {sentiment.score.toFixed(2)})
+      </span>
+    </div>
+  )
+}
+
+function Results({ result, sentiment }) {
   const { recommendations, neighbors, k, top_similarity: topSimilarity } = result
   if (recommendations.length === 0) return <p className="status">Tidak ada rekomendasi yang dapat dihitung untuk query ini.</p>
   const maxVotes = Math.max(...recommendations.map((r) => r.votes))
@@ -82,6 +111,7 @@ function Results({ result }) {
       <section className="recommendation-section" aria-label="Rekomendasi film">
         <div className="section-heading compact"><span className="eyebrow">// OUTPUT GENERATED</span><h2>Your movie matches<span className="accent">.</span></h2><p>Top-{recommendations.length} rekomendasi berdasarkan percakapan serupa.</p></div>
         <p className="meta">Query: “{result.query}”. Dihitung dari {k} percakapan terdekat.{topSimilarity != null && <> Kemiripan teks tetangga terdekat: <strong>{topSimilarity.toFixed(3)}</strong> (bukan ukuran keyakinan sistem).</>}</p>
+        <SentimentBadge sentiment={sentiment} />
         <ol className="cards">
           {recommendations.map((r) => (
             <li key={r.movie_id} className="movie-card">
@@ -111,6 +141,7 @@ export default function App() {
   const [nText, setNText] = useState(String(DEFAULT_N))
   const [phase, setPhase] = useState('idle')
   const [result, setResult] = useState(null)
+  const [sentiment, setSentiment] = useState(null)
   const [error, setError] = useState('')
   const controllerRef = useRef(null)
   const kError = validateInt(kText, 1, 200)
@@ -126,10 +157,12 @@ export default function App() {
     controllerRef.current?.abort()
     const controller = new AbortController()
     controllerRef.current = controller
-    setPhase('loading'); setError('')
+    setPhase('loading'); setError(''); setSentiment(null)
+    requestSentiment(text, controller.signal).then(setSentiment).catch(() => {})
     try {
       const data = await requestRecommendations({ query: text, k: Number.parseInt(kText, 10), n: Number.parseInt(nText, 10) }, controller.signal)
-      setResult(data); setPhase('done')
+      const sentiment = await requestSentiment(text, controller.signal)
+      setResult(data); setSentiment(sentiment); setPhase('done')
       window.setTimeout(() => document.getElementById('results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
     } catch (err) {
       if (err.name === 'AbortError') return
@@ -177,7 +210,7 @@ export default function App() {
             {loading && <p className="status"><span className="spinner"/> SCANNING NEIGHBORHOOD DATABASE...</p>}
             {phase === 'error' && <div className="alert" role="alert"><strong>! SYSTEM ERROR</strong><br/>{error}</div>}
             {phase === 'done' && result.status === 'empty_query' && <p className="status">{result.message}</p>}
-            {phase === 'done' && result.status === 'ok' && <Results result={result}/>}
+            {phase === 'done' && result.status === 'ok' && <Results result={result} sentiment={sentiment}/>}
           </div>
         </section>
 

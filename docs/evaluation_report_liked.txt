@@ -1,0 +1,58 @@
+EVALUASI VARIAN K29 (saring film liked=0) - prototype implementasi konsep NBCRS; bukan replikasi paper
+Protokol: docs/evaluation_protocol.md (K12-K19). Target/item relevan TIDAK diubah.
+Ini varian baru dan dilaporkan terpisah dari hasil resmi (docs/evaluation_report.txt).
+NDCG dan MRR: metrik tambahan kelompok, bukan metrik asli paper.
+Python 3.14.5 | numpy 2.5.4 | pandas 3.0.3
+Embedding: all-MiniLM-L6-v2 | seed 42 | panjang daftar N = 20 | grid k = (1, 5, 10, 30, 60, 90, 120, 150)
+Train: 9566 dialog -> datastore sementara 7653, query validasi 1913
+Penyaringan datastore sementara: {'removed': 1569, 'unlabeled': 0, 'conversations_without_items': 44}
+Penyaringan datastore akhir (train penuh): {'removed': 1947, 'unlabeled': 0, 'conversations_without_items': 52}
+Test: 1229 dialog (query)
+
+=== TAHAP 1: PEMILIHAN k PADA VALIDASI ===
+Model                                   Recall@1      Recall@5     Recall@20         Hit@1         Hit@5        Hit@20        NDCG@1        NDCG@5       NDCG@20         MRR@1         MRR@5        MRR@20
+NB asli k=1                         1.28 +- 0.16  4.93 +- 0.32  5.04 +- 0.32  3.97 +- 0.45 13.80 +- 0.79 14.11 +- 0.80  3.97 +- 0.45  4.62 +- 0.30  4.64 +- 0.30  3.97 +- 0.45  7.71 +- 0.51  7.76 +- 0.51
+NB + saring liked=0 k=1             1.32 +- 0.16  4.65 +- 0.31  4.72 +- 0.31  4.18 +- 0.46 13.07 +- 0.77 13.28 +- 0.78  4.18 +- 0.46  4.49 +- 0.30  4.49 +- 0.30  4.18 +- 0.46  7.61 +- 0.51  7.64 +- 0.51
+NB asli k=5                         2.57 +- 0.22  7.49 +- 0.37 15.93 +- 0.54  7.84 +- 0.61 21.22 +- 0.94 39.31 +- 1.12  7.84 +- 0.61  7.18 +- 0.37 10.69 +- 0.40  7.84 +- 0.61 12.42 +- 0.65 14.26 +- 0.64
+NB + saring liked=0 k=5             2.68 +- 0.23  7.40 +- 0.37 15.22 +- 0.52  7.95 +- 0.62 20.75 +- 0.93 38.00 +- 1.11  7.95 +- 0.62  7.14 +- 0.37 10.42 +- 0.40  7.95 +- 0.62 12.22 +- 0.65 14.01 +- 0.64
+NB asli k=10                        3.02 +- 0.24  9.00 +- 0.41 18.70 +- 0.58  9.41 +- 0.67 25.14 +- 0.99 44.07 +- 1.14  9.41 +- 0.67  8.78 +- 0.40 12.67 +- 0.44  9.41 +- 0.67 15.07 +- 0.70 16.89 +- 0.69
+NB + saring liked=0 k=10            3.08 +- 0.24  8.79 +- 0.40 18.59 +- 0.58  9.36 +- 0.67 24.52 +- 0.98 43.91 +- 1.13  9.36 +- 0.67  8.62 +- 0.40 12.52 +- 0.44  9.36 +- 0.67 14.74 +- 0.70 16.58 +- 0.68
+NB asli k=30                        3.74 +- 0.25 11.15 +- 0.45 23.78 +- 0.64 12.23 +- 0.75 30.27 +- 1.05 52.27 +- 1.14 12.23 +- 0.75 10.81 +- 0.44 15.99 +- 0.48 12.23 +- 0.75 18.55 +- 0.77 20.81 +- 0.75
+NB + saring liked=0 k=30            3.67 +- 0.25 11.22 +- 0.45 23.22 +- 0.64 11.87 +- 0.74 30.16 +- 1.05 51.44 +- 1.14 11.87 +- 0.74 10.77 +- 0.44 15.69 +- 0.48 11.87 +- 0.74 18.29 +- 0.76 20.49 +- 0.74
+NB asli k=60                        3.34 +- 0.23 11.54 +- 0.45 25.45 +- 0.66 11.19 +- 0.72 31.42 +- 1.06 54.36 +- 1.14 11.19 +- 0.72 11.00 +- 0.44 16.66 +- 0.48 11.19 +- 0.72 18.43 +- 0.75 20.79 +- 0.72
+NB + saring liked=0 k=60            3.49 +- 0.24 11.45 +- 0.45 25.28 +- 0.66 11.66 +- 0.73 31.16 +- 1.06 54.42 +- 1.14 11.66 +- 0.73 11.02 +- 0.44 16.66 +- 0.48 11.66 +- 0.73 18.65 +- 0.76 21.00 +- 0.73
+NB asli k=90                        3.36 +- 0.23 11.38 +- 0.45 26.28 +- 0.68 11.19 +- 0.72 31.10 +- 1.06 55.57 +- 1.14 11.19 +- 0.72 10.82 +- 0.44 16.92 +- 0.49 11.19 +- 0.72 18.19 +- 0.74 20.72 +- 0.72
+NB + saring liked=0 k=90            3.55 +- 0.24 11.36 +- 0.44 25.75 +- 0.67 11.55 +- 0.73 31.05 +- 1.06 54.57 +- 1.14 11.55 +- 0.73 10.87 +- 0.44 16.79 +- 0.49 11.55 +- 0.73 18.28 +- 0.75 20.74 +- 0.73
+NB asli k=120                       3.32 +- 0.24 11.11 +- 0.44 26.20 +- 0.67 10.87 +- 0.71 30.89 +- 1.06 55.41 +- 1.14 10.87 +- 0.71 10.67 +- 0.43 16.82 +- 0.48 10.87 +- 0.71 18.01 +- 0.74 20.56 +- 0.72
+NB + saring liked=0 k=120           3.43 +- 0.24 11.33 +- 0.44 26.06 +- 0.67 11.08 +- 0.72 31.21 +- 1.06 55.41 +- 1.14 11.08 +- 0.72 10.80 +- 0.44 16.81 +- 0.48 11.08 +- 0.72 18.10 +- 0.74 20.59 +- 0.72
+NB asli k=150                       3.12 +- 0.23 11.26 +- 0.45 25.93 +- 0.67 10.30 +- 0.70 30.68 +- 1.05 54.94 +- 1.14 10.30 +- 0.70 10.60 +- 0.43 16.59 +- 0.48 10.30 +- 0.70 17.54 +- 0.73 20.08 +- 0.70
+NB + saring liked=0 k=150           3.19 +- 0.23 11.25 +- 0.44 25.78 +- 0.67 10.40 +- 0.70 30.74 +- 1.06 54.68 +- 1.14 10.40 +- 0.70 10.64 +- 0.43 16.58 +- 0.48 10.40 +- 0.70 17.65 +- 0.73 20.14 +- 0.71
+Satuan: persen; rata-rata +- standard error. Query validasi: 1913
+Cek konsistensi: Recall@20 validasi NB asli k=90 = 26.28 (laporan awal: 26.28) -> cocok? True
+
+k terpilih untuk varian (Recall@20 validasi tertinggi; seri: k lebih kecil): k = 120
+
+=== TAHAP 2: EVALUASI AKHIR PADA TEST (varian k = 120) ===
+Model                                   Recall@1      Recall@5     Recall@20         Hit@1         Hit@5        Hit@20        NDCG@1        NDCG@5       NDCG@20         MRR@1         MRR@5        MRR@20
+NB asli k=90 (resmi)                2.40 +- 0.28  8.64 +- 0.52 19.35 +- 0.77  7.40 +- 0.75 22.86 +- 1.20 42.72 +- 1.41  7.40 +- 0.75  7.82 +- 0.47 12.01 +- 0.53  7.40 +- 0.75 12.78 +- 0.80 14.72 +- 0.78
+NB asli k=120 (k sama)              2.39 +- 0.26  8.53 +- 0.52 18.78 +- 0.75  7.81 +- 0.77 22.95 +- 1.20 42.31 +- 1.41  7.81 +- 0.77  7.77 +- 0.47 11.82 +- 0.52  7.81 +- 0.77 12.99 +- 0.81 14.87 +- 0.80
+NB + saring liked=0 k=120           2.33 +- 0.26  8.47 +- 0.52 18.87 +- 0.75  7.65 +- 0.76 22.46 +- 1.19 42.72 +- 1.41  7.65 +- 0.76  7.77 +- 0.47 11.87 +- 0.52  7.65 +- 0.76 12.97 +- 0.81 14.93 +- 0.79
+Cek konsistensi: Recall@20 test NB asli k=90 = 19.35 (laporan resmi: 19.35) -> cocok? True
+
+Selisih berpasangan per query (varian - NB asli resmi):
+  varian k=120 vs asli k=90: Recall@1: -0.07 +- 0.17 | Recall@5: -0.17 +- 0.28 | Recall@20: -0.48 +- 0.33   (* = selisih > 2 SE)
+  varian k=120 vs asli k=120: Recall@1: -0.05 +- 0.07 | Recall@5: -0.06 +- 0.13 | Recall@20: +0.09 +- 0.25   (* = selisih > 2 SE)
+
+=== ANALISIS TAMBAHAN (bukan metrik protokol): target tanpa film liked=0 ===
+Query test dengan target tersisa: 1223 dari 1229
+Model                                   Recall@1      Recall@5     Recall@20         Hit@1         Hit@5        Hit@20        NDCG@1        NDCG@5       NDCG@20         MRR@1         MRR@5        MRR@20
+NB asli k=90                        2.45 +- 0.30  8.80 +- 0.55 19.56 +- 0.80  6.95 +- 0.73 22.00 +- 1.18 41.70 +- 1.41  6.95 +- 0.73  7.73 +- 0.49 11.84 +- 0.53  6.95 +- 0.73 12.13 +- 0.78 14.02 +- 0.77
+NB + saring liked=0 k=120           2.40 +- 0.28  8.41 +- 0.53 18.94 +- 0.78  7.20 +- 0.74 21.42 +- 1.17 41.54 +- 1.41  7.20 +- 0.74  7.59 +- 0.48 11.65 +- 0.52  7.20 +- 0.74 12.33 +- 0.80 14.26 +- 0.78
+Ini analisis tambahan: target diubah, jadi angkanya TIDAK sebanding dengan tabel resmi.
+
+=== KETERBATASAN ===
+- Hanya liked=0 yang disaring; liked=2 (tidak disebut, sekitar 16-18%) tetap dihitung.
+- Satu split validasi dengan satu seed; tidak ada interval kepercayaan antar-seed.
+- Hasil test NB asli sudah diketahui sebelum varian dibuat (evaluasi pasca-hoc); varian ini dipilih berdasarkan alasan konseptual (masukan dosen), bukan hasil test.
+- Sekitar 6% target test adalah film liked=0 dan tetap dianggap benar pada tabel utama.
+- Pengaturan tidak boleh diubah setelah hasil test dilihat.

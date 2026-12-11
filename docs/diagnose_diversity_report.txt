@@ -1,0 +1,67 @@
+Validasi: 1913 query | datastore sementara: 7653 percakapan
+Popularitas top-10 (datastore sementara): ['Black Panther (2018)', 'It (2017)', 'Jumanji (2017)', 'Get Out (2017)', 'Coco (2017)', 'Thor: Ragnarok (2017)', 'Wonder Woman (2017)', 'The Avengers (2012)', 'Moana (2016)', 'Die Hard (1988)']
+
+=== 1. KEBERAGAMAN PER k (data validasi) ===
+k=5: Recall@5=7.49% | Recall@20=15.93% | film top-1 unik=683 dari 1913 query | porsi film top-1 terbanyak=3.7% | porsi 5 film top-1 terbanyak=11.1% | irisan rata-rata dengan top-10 populer=6.8% | film unik di semua top-10=3028
+k=10: Recall@5=9.00% | Recall@20=18.70% | film top-1 unik=477 dari 1913 query | porsi film top-1 terbanyak=6.3% | porsi 5 film top-1 terbanyak=17.0% | irisan rata-rata dengan top-10 populer=8.3% | film unik di semua top-10=2875
+k=30: Recall@5=11.15% | Recall@20=23.78% | film top-1 unik=261 dari 1913 query | porsi film top-1 terbanyak=9.6% | porsi 5 film top-1 terbanyak=31.7% | irisan rata-rata dengan top-10 populer=14.5% | film unik di semua top-10=1346
+k=90: Recall@5=11.38% | Recall@20=26.28% | film top-1 unik=150 dari 1913 query | porsi film top-1 terbanyak=19.2% | porsi 5 film top-1 terbanyak=50.4% | irisan rata-rata dengan top-10 populer=21.7% | film unik di semua top-10=626
+
+10 film top-1 terbanyak pada k=10:
+  It (2017): 6.3%
+  Black Panther (2018): 3.5%
+  Jumanji (2017): 2.8%
+  Coco (2017): 2.3%
+  Die Hard (1988): 2.2%
+  Bad Moms (2016): 2.0%
+  John Wick (2014): 1.6%
+  Arrival (2016): 1.1%
+  Wonder Woman (2017): 1.1%
+  Thor: Ragnarok (2017): 1.0%
+
+10 film top-1 terbanyak pada k=90:
+  Black Panther (2018): 19.2%
+  It (2017): 12.9%
+  Jumanji (2017): 8.3%
+  Coco (2017): 5.9%
+  Bad Moms (2016): 4.1%
+  John Wick (2014): 2.5%
+  Moana (2016): 2.1%
+  Pretty Woman (1990): 2.0%
+  Blade Runner 2049 (2017): 2.0%
+  Titanic (1997): 1.9%
+
+=== 2. QUERY CONTOH (ILUSTRASI) ===
+Tanda * = film termasuk 10 film paling populer di datastore penuh. Angka dalam kurung = suara.
+
+Query: 'I want a psychological thriller with a plot twist'
+  k=10: top_similarity=0.859 | Shutter Island (2010) (4); Seven (1995) (3); Split (2017) (3); Memento (2000) (2); Don't Breathe (2016) (2)
+  k=90: top_similarity=0.859 | Get Out (2017)* (13); Seven (1995) (11); Shutter Island (2010) (11); Split (2017) (8); Memento (2000) (7)
+
+Query: 'something like Inception'
+  k=10: top_similarity=0.727 | The Matrix Reloaded (2003) (2); Red Sparrow (2018) (2); Fight Club (1999) (1); Source Code (2011) (1); The Matrix (1999) (1)
+  k=90: top_similarity=0.727 | The Matrix (1999) (5); Star Wars: Episode VIII – The Last Jedi (2017) (5); Taken (2008) (5); Red Sparrow (2018) (4); Blade Runner 2049 (2017) (4)
+
+Query: 'a feel-good romantic comedy for a rainy evening'
+  k=10: top_similarity=0.818 | 50 First Dates (2004) (4); Forgetting Sarah Marshall (2008) (3); Crazy, Stupid, Love (2011) (3); How to Lose a Guy in 10 Days (2003) (2); The Proposal (2009) (2)
+  k=90: top_similarity=0.818 | 50 First Dates (2004) (15); How to Lose a Guy in 10 Days (2003) (15); 10 Things I Hate About You (1999) (13); Pretty Woman (1990) (13); The Big Sick (2017) (12)
+
+Query: 'I am looking for a funny movie for a family night'
+  k=10: top_similarity=0.854 | Toy Story (1995) (2); Home Alone (1990) (2); The Princess Bride (1987) (2); Mrs. Doubtfire (1993) (2); Moana (2016)* (2)
+  k=90: top_similarity=0.854 | Mrs. Doubtfire (1993) (10); Inside Out (2015) (8); Jumanji (2017)* (8); Toy Story (1995) (7); Home Alone (1990) (6)
+
+Query: 'a scary horror movie like The Conjuring'
+  k=10: top_similarity=0.866 | It (2017)* (4); The Ring (2002) (2); Annabelle (2014) (2); The Conjuring 2 (2016) (2); The Conjuring (2013) (2)
+  k=90: top_similarity=0.866 | It (2017)* (24); Get Out (2017)* (13); The Conjuring (2013) (12); Saw (2004) (9); Halloween (1978) (9)
+
+Query: 'I love sci-fi movies about space travel'
+  k=10: top_similarity=0.809 | Interstellar (2014) (4); Blade Runner 2049 (2017) (2); District 9 (2009) (2); Arrival (2016) (2); Men in Black (1997) (1)
+  k=90: top_similarity=0.809 | Blade Runner 2049 (2017) (17); The Martian (2015) (16); Arrival (2016) (14); Star Wars (1977) (10); Star Wars: Episode VIII – The Last Jedi (2017) (10)
+
+Query: 'a classic war movie based on a true story'
+  k=10: top_similarity=0.746 | Dunkirk (2017) (3); Black Hawk Down (2002) (3); Hacksaw Ridge (3); Saving Private Ryan (1998) (3); We Were Soldiers (2002) (2)
+  k=90: top_similarity=0.746 | Dunkirk (2017) (21); Saving Private Ryan (1998) (20); Black Hawk Down (2002) (15); Hacksaw Ridge (13); Full Metal Jacket (1987) (10)
+
+Query: 'an animated movie for kids with great music'
+  k=10: top_similarity=0.762 | Coco (2017)* (5); Moana (2016)* (3); Up (2009) (3); Sing (2016) (3); Trolls (2016) (2)
+  k=90: top_similarity=0.762 | Moana (2016)* (18); Coco (2017)* (15); Frozen (2013) (13); Up (2009) (11); Toy Story (1995) (11)

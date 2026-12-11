@@ -96,6 +96,50 @@ Jalankan dari folder proyek (bukan dari `frontend`), karena pengaturan ada di `p
 
 Hasil baru: `docs/evaluation_report_ranking.txt` dan `docs/evaluation_results_ranking.csv`, termasuk NDCG/MRR sebagai metrik tambahan kelompok. Arsip eksperimen lama `docs/evaluation_report.txt` dan `docs/evaluation_results.csv` tidak ditimpa.
 
+## 2. Untuk README.md
+
+### Varian K29: saring film yang tidak disukai (opsional)
+
+Sistem asli menghitung suara dari semua film saran di percakapan tetangga. Varian K29 tidak menghitung film yang ditolak (`liked = 0`) oleh pencarinya pada percakapan itu (label dari ReDial). Varian ini **tidak meningkatkan Recall secara terukur** (selisih di dalam kesalahan baku); manfaatnya pada perilaku, bukan akurasi. Rincian: `docs/decisions.md` (K29) dan `docs/evaluation_report_liked.txt`.
+
+Cara menjalankan (dari folder `cinematch`, setelah `data/processed/pairs.csv` dan embedding dibuat):
+```powershell
+python scripts/add_liked.py              # membuat data/processed/pairs_liked.csv
+python -m pytest backend/tests/test_liked_filter.py -v
+python scripts/demo_liked_filter.py      # perbandingan kualitatif sebelum/sesudah
+python scripts/run_evaluation_liked.py   # evaluasi validasi dan test
+```
+Catatan: `data/` tidak di-upload ke GitHub (K28), jadi `pairs_liked.csv` dibuat ulang dengan `add_liked.py`.
+
+## BLOK 2: tempel ke README (bagian fitur dan keterbatasan)
+
+### Sentimen pada query (per sesi)
+
+CineMatch dapat menyembunyikan film yang Anda tolak dalam query. Contoh: "I hated Get Out but I loved The Sixth Sense, give me something scary". Get Out tidak muncul pada hasil, dan film itu tampil di daftar "film disembunyikan" yang bisa Anda hapus per film. Efeknya hanya pada sesi Anda; pengguna lain tidak terpengaruh.
+
+Cara kerja singkat: judul film pada query dicocokkan dengan daftar judul di datastore, query dipecah menjadi klausa, lalu model sentimen (RoBERTa, tiga kelas) menilai klausa yang memuat judul. Hanya klausa yang dinilai negatif yang menyebabkan film disembunyikan.
+
+Untuk pengembang frontend: `POST /recommend` menerima `excluded_movie_ids` (opsional, maksimal 200) dan mengembalikan `excluded_movies` (`[{title, movie_ids}]`). Simpan semua `movie_ids` di state sesi dan kirim lagi pada permintaan berikutnya.
+
+**Keterbatasan:** hanya bahasa Inggris; model dilatih dari tweet sehingga sarkasme, negasi, dan kalimat campuran bisa salah; daftar film berkoma hanya mengenai film pertama; judul sangat pendek (misalnya "It") tidak dikenali; ketidaksukaan genre tidak ditangani; permintaan pertama yang memuat judul film lebih lambat karena model dimuat. Fitur ini dinilai secara kualitatif pada 13 query contoh dan **tidak diklaim meningkatkan akurasi**.
+
+(Catatan: K29, penyaringan suara `liked=0` di datastore, juga aktif di aplikasi; efeknya pada Recall tidak terukur. Lihat K29.)
+
+## BLOK 2: tempel ke README (bagian fitur dan keterbatasan)
+
+### Sentimen pada query (per sesi)
+
+CineMatch dapat menyembunyikan film yang Anda tolak dalam query. Contoh: "I hated Get Out but I loved The Sixth Sense, give me something scary". Get Out tidak muncul pada hasil, dan film itu tampil di daftar "film disembunyikan" yang bisa Anda hapus per film. Efeknya hanya pada sesi Anda; pengguna lain tidak terpengaruh.
+
+Cara kerja singkat: judul film pada query dicocokkan dengan daftar judul di datastore, query dipecah menjadi klausa, lalu model sentimen (RoBERTa, tiga kelas) menilai klausa yang memuat judul. Hanya klausa yang dinilai negatif yang menyebabkan film disembunyikan.
+
+Untuk pengembang frontend: `POST /recommend` menerima `excluded_movie_ids` (opsional, maksimal 200) dan mengembalikan `excluded_movies` (`[{title, movie_ids}]`). Simpan semua `movie_ids` di state sesi dan kirim lagi pada permintaan berikutnya.
+
+**Keterbatasan:** hanya bahasa Inggris; model dilatih dari tweet sehingga sarkasme, negasi, dan kalimat campuran bisa salah; daftar film berkoma hanya mengenai film pertama; judul sangat pendek (misalnya "It") tidak dikenali; ketidaksukaan genre tidak ditangani; permintaan pertama yang memuat judul film lebih lambat karena model dimuat. Fitur ini dinilai secara kualitatif pada 13 query contoh dan **tidak diklaim meningkatkan akurasi**.
+
+(Catatan: K29, penyaringan suara `liked=0` di datastore, juga aktif di aplikasi; efeknya pada Recall tidak terukur. Lihat K29.)
+
+
 **6. Menjalankan aplikasi** (dua jendela PowerShell)
 
 Jendela 1, backend (folder proyek):

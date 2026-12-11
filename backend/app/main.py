@@ -2,19 +2,26 @@
 """API CineMatch (prototype implementasi konsep NBCRS).
 Jalankan dari folder proyek (cinematch):  python -m uvicorn backend.app.main:app --port 8000"""
 
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from backend.app.schemas import SentimentRequest, SentimentResponse
+from backend.app.services import sentiment
 
 from .schemas import (
+    ExcludedMovieOut,
     NeighborOut,
     RecommendationOut,
     RecommendRequest,
     RecommendResponse,
     SupporterOut,
 )
+from .services.query_sentiment import detect_disliked, flagged_ids, group_excluded
 from .services.recommender import MODEL_NAME, Recommender
+
+logger = logging.getLogger("cinematch")
 
 MAX_SUPPORTERS = 5  # pendukung teratas yang ditampilkan per rekomendasi
 
@@ -48,14 +55,25 @@ def health(request: Request):
         "status": "ok",
         "model": MODEL_NAME,
         "datastore_conversations": len(rec.data.conv_ids),
+        "k29_filter_liked0_removed": None if rec.filter_stats is None else rec.filter_stats["removed"],
     }
 
 
 @app.post("/recommend", response_model=RecommendResponse)
 def recommend_endpoint(body: RecommendRequest, request: Request):
     rec = request.app.state.recommender
+
+    # K30 (per sesi): film yang ditolak di query ini digabung dengan daftar kiriman klien.
+    # Kegagalan analisis sentimen tidak boleh merusak rekomendasi: dicatat, lalu dilewati.
     try:
-        res = rec.recommend_text(body.query, k=body.k, n=body.n)
+        flagged = detect_disliked(body.query, rec.title_index, sentiment.analyze_many)
+    except Exception:
+        logger.warning("K30: analisis sentimen query gagal; pengecualian dari query dilewati", exc_info=True)
+        flagged = []
+    excluded_ids = list(dict.fromkeys([*body.excluded_movie_ids, *flagged_ids(flagged)]))
+
+    try:
+        res = rec.recommend_text(body.query, k=body.k, n=body.n, excluded_movie_ids=excluded_ids)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -96,4 +114,8 @@ def recommend_endpoint(body: RecommendRequest, request: Request):
         message=res.message,
         neighbors=neighbors,
         recommendations=recommendations,
+        excluded_movies=[ExcludedMovieOut(**g) for g in group_excluded(excluded_ids, rec.title_index)],
     )
+@app.post("/sentiment", response_model=SentimentResponse)
+def analyze_sentiment(req: SentimentRequest):
+    return sentiment.analyze(req.text)
