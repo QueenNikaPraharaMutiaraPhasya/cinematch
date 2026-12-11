@@ -196,3 +196,104 @@ Project ini adalah prototype implementasi konsep NBCRS, bukan replikasi penuh pa
 ## Panduan demo (Tugas 10.3)
 - docs/demo_guide.md dibuat: skenario demo, query contoh (kekuatan dan keterbatasan), Q&A jujur, kerangka slide, daftar periksa.
 - Perilaku backend tanpa internet belum diverifikasi; diuji saat gladi bersih (isi hasilnya).
+
+
+## Publikasi ke GitHub
+- K28: data (data/raw, data/processed, data/embeddings), .venv, node_modules, dan cache tidak diunggah; semuanya dapat dibuat ulang lewat langkah di README. Tes yang butuh data asli otomatis dilewati jika data tidak ada.
+- Repositori: https://github.com/(isi nama pengguna)/cinematch
+
+## 1. Untuk docs/decisions.md
+
+### K29. Varian "NB + saring liked=0": suara dari film yang tidak disukai pencarinya tidak dihitung
+
+**Tanggal:** 11 Desember 2026. **Jenis:** keputusan prototipe (bukan bagian paper NBCRS). **Status:** varian opsional; belum diaktifkan di aplikasi (`recommender.py` tidak diubah).
+
+**Latar belakang.** Masukan dosen: percakapan di datastore memuat sentimen pencari film (misalnya film yang ditolak), tetapi voting NB menghitung semua film saran. Akibatnya film yang ditolak pencarinya tetap bisa mendapat suara dan direkomendasikan.
+
+**Keputusan.**
+1. Pada varian ini, pasangan (percakapan, film) dengan `liked = 0` pada `initiatorQuestions` (jawaban seeker) tidak dihitung dalam voting.
+2. Pasangan `liked = 1` dan `liked = 2` tetap dihitung.
+3. Percakapan tetap menjadi kandidat tetangga walaupun semua filmnya dibuang (52 percakapan pada train penuh).
+4. K1 (definisi item saran) tidak berubah. Target/item relevan pada evaluasi tidak diubah, sehingga perbandingan dengan hasil resmi adil.
+5. Varian dilaporkan terpisah dari hasil resmi; `docs/evaluation_report.txt` tidak diubah.
+
+**Data.** Label `liked` bernilai 0, 1, 2 (arti kode: 0 = tidak suka, 1 = suka, 2 = tidak disebut, menurut dokumentasi ReDial; belum diverifikasi sendiri). Pada pasangan yang dipakai: train 33.246 pasangan (liked=0: 1.947 atau 5,9%; liked=1: 25.853 atau 77,8%; liked=2: 5.446 atau 16,4%); test 4.001 pasangan (liked=0: 249 atau 6,2%; liked=1: 3.033 atau 75,8%; liked=2: 719 atau 18,0%). Semua pasangan punya label. Sumber: `docs/liked_pairs_report.txt`.
+
+**Implementasi.** `backend/app/services/liked_filter.py` (membuat salinan `NBData` dengan item tersaring; `nb.py` tidak diubah), `scripts/add_liked.py` (membuat `data/processed/pairs_liked.csv`; `pairs.csv` tidak diubah), `scripts/demo_liked_filter.py`, `scripts/run_evaluation_liked.py`, tes `backend/tests/test_liked_filter.py` (7 tes lulus).
+
+**Hasil evaluasi** (`docs/evaluation_report_liked.txt`; protokol K12-K19; k dipilih pada validasi; test sekali; evaluasi pasca-hoc karena hasil test NB asli sudah diketahui lebih dulu).
+- Validasi (1.913 query), Recall@20, NB asli vs varian: k=90 26,28 vs 25,75; k=120 26,20 vs 26,06. Selisih di dalam 1 SE (sekitar 0,67). k terpilih untuk varian: 120.
+- Test (1.229 query), Recall@1/5/20: NB asli k=90 (resmi) 2,40 / 8,64 / 19,35; NB asli k=120 2,39 / 8,53 / 18,78; varian k=120 2,33 / 8,47 / 18,87.
+- Selisih berpasangan Recall@20: varian k=120 vs asli k=120 = +0,09 +- 0,25; vs asli resmi k=90 = -0,48 +- 0,33. Keduanya tidak melebihi 2 SE.
+
+**Kesimpulan.** Penyaringan ini **tidak mengubah Recall secara terukur** dan tidak boleh diklaim meningkatkan akurasi. Dugaan penyebab (belum diuji): hanya sekitar 6% suara yang dibuang, dan Recall menghargai menebak film yang *disarankan* di dialog test, termasuk sekitar 6% yang tidak disukai pencarinya. Manfaat varian ini bersifat perilaku: sistem tidak menghitung saran yang ditolak pencarinya.
+
+**Keterbatasan.** Satu split validasi dan satu seed; `liked = 2` tetap dihitung; hanya label dataset yang dipakai (model sentimen `sentiment.py` tidak dipakai untuk varian ini); film yang disebut pengguna di query sendiri tetap dapat muncul sebagai rekomendasi.
+
+---
+### K30. Sentimen pada query: film yang ditolak pengguna disembunyikan per sesi
+
+**Keputusan (disetujui 11 Des 2026).** Jika pengguna menulis di query bahwa ia tidak menyukai sebuah film (misalnya "I hated Get Out but I loved The Sixth Sense"), film itu tidak ditampilkan lagi pada hasil rekomendasi **di sesi percakapan itu**. Tidak ada efek ke pengguna lain.
+
+**Alasan per sesi, bukan global.** Sistem tidak punya penyimpanan umpan balik; selera pengguna beragam (film populer disukai sebagian dan ditolak sebagian); dan efek global tidak bisa dievaluasi dengan data ReDial. Versi global dicatat sebagai pengembangan lanjutan.
+
+**Aturan (K30-1 sampai K30-3).**
+1. Pengenalan judul: judul diambil dari datastore (setelah K29), tahun di judul dibuang. Judul >= 5 huruf dikenali tanpa peduli huruf besar-kecil; judul 3-4 huruf hanya bila ditulis persis seperti judulnya; judul <= 2 huruf dan judul yang seluruhnya angka tidak dikenali. Pencocokan terpanjang didahulukan.
+2. Kalimat campuran: query dipecah menjadi klausa (tanda baca, termasuk koma, dan kata "but/however/although/though/while/yet"; judul film tidak dipotong). Model `cardiffnlp/twitter-roberta-base-sentiment-latest` dijalankan pada klausa yang memuat judul. Hanya klausa berlabel **NEGATIVE** (ambang netral 0,70 di `sentiment.py`) yang menyebabkan pengecualian.
+3. Tampilan: frontend menampilkan daftar "film disembunyikan" dengan tombol hapus per film (pengaman bila deteksi salah).
+
+**Implementasi.** `nb.py` tidak diubah. Modul baru `backend/app/services/query_sentiment.py`; `recommender.py` meminta `n + jumlah_dikecualikan` hasil lalu membuang film yang dikecualikan dan memotong ke `n`; `main.py` memanggil deteksi di `/recommend`. Evaluasi resmi tidak terpengaruh (nilai bawaan kosong). Bila analisis sentimen gagal, `/recommend` tetap berhasil dan pengecualian dari query dilewati.
+
+**Kontrak API.** Request `POST /recommend`: field opsional `excluded_movie_ids: string[]` (maksimal 200). Response: `excluded_movies: [{title, movie_ids}]`. Frontend menyimpan semua `movie_ids` di state sesi dan mengirimnya lagi; menghapus film dari daftar = tidak mengirim lagi `movie_ids` miliknya.
+
+**Evaluasi: hanya kualitatif.** Data uji ReDial tidak berisi query bergaya ini, jadi Recall tidak bisa mengukurnya. Demo: 13 query ilustrasi buatan sendiri dengan penilaian ideal yang ditulis sebelum hasil dilihat (`scripts/demo_query_sentiment.py`, `docs/query_sentiment_demo.txt`).
+- 10 dari 13 sesuai ideal; 3 berbeda, dan ketiganya batasan yang sudah diketahui (daftar berkoma, sarkasme, judul 2 huruf). Jadi 10/13 bukan tingkat keberhasilan.
+- Pengecualian terdeteksi pada 7 query; Top-10 berubah pada 4 query (film yang dibenci keluar dan diganti film lain yang sejenis). Pada 3 query film yang dikecualikan memang tidak ada di Top-10 sejak awal.
+- Film yang dibenci muncul di Top-10 sebelum K30 pada 4 query, sejalan dengan keterbatasan retrieval berbasis kemiripan teks (tidak membedakan "loved X" dan "hated X"). Ini contoh, bukan angka.
+- **Tidak ada klaim kenaikan akurasi.** Sampel kecil dan dipilih sendiri.
+
+**Keterbatasan.**
+- Model sentimen dilatih dari tweet, bukan ulasan film; negasi, sarkasme, dan kalimat campuran bisa salah (contoh: "Oh great, another Wonder Woman" berlabel NETRAL; "I don't hate Get Out" lolos hanya karena label NETRAL 0,54).
+- Daftar berkoma ("I hated A, B and C"): hanya film pertama yang dijamin dikecualikan (sengaja aman gagal: lebih baik terlewat daripada menyembunyikan film yang disukai).
+- Judul pendek dan umum ("It", "Up", "Her") tidak dikenali atau rawan salah cocok. Dalam demo, "I hated It" tidak mengecualikan apa pun dan It (2017) tetap di peringkat 1.
+- Ketidaksukaan **genre** ("I hate horror movies") tidak ditangani; hasil tetap penuh film horor.
+- Film yang disebut positif di query tidak dikecualikan dan tidak dipakai sebagai acuan tambahan.
+- Hanya film yang ada di datastore yang dikenali; hanya bahasa Inggris.
+- Model RoBERTa dimuat saat query pertama yang memuat judul dikenali, jadi respons pertama itu lambat (sekitar 1,6 detik pada demo).
+- Panel tetangga di UI tetap menampilkan film yang dikecualikan (hanya hasil Top-N yang disaring).
+- Belum diverifikasi: frasa umum yang kebetulan juga judul film (misalnya "superhero movie") mungkin ikut cocok.
+
+---
+### K30. Sentimen pada query: film yang ditolak pengguna disembunyikan per sesi
+
+**Keputusan (disetujui 11 Des 2026).** Jika pengguna menulis di query bahwa ia tidak menyukai sebuah film (misalnya "I hated Get Out but I loved The Sixth Sense"), film itu tidak ditampilkan lagi pada hasil rekomendasi **di sesi percakapan itu**. Tidak ada efek ke pengguna lain.
+
+**Alasan per sesi, bukan global.** Sistem tidak punya penyimpanan umpan balik; selera pengguna beragam (film populer disukai sebagian dan ditolak sebagian); dan efek global tidak bisa dievaluasi dengan data ReDial. Versi global dicatat sebagai pengembangan lanjutan.
+
+**Aturan (K30-1 sampai K30-3).**
+1. Pengenalan judul: judul diambil dari datastore (setelah K29), tahun di judul dibuang. Judul >= 5 huruf dikenali tanpa peduli huruf besar-kecil; judul 3-4 huruf hanya bila ditulis persis seperti judulnya; judul <= 2 huruf dan judul yang seluruhnya angka tidak dikenali. Pencocokan terpanjang didahulukan.
+2. Kalimat campuran: query dipecah menjadi klausa (tanda baca, termasuk koma, dan kata "but/however/although/though/while/yet"; judul film tidak dipotong). Model `cardiffnlp/twitter-roberta-base-sentiment-latest` dijalankan pada klausa yang memuat judul. Hanya klausa berlabel **NEGATIVE** (ambang netral 0,70 di `sentiment.py`) yang menyebabkan pengecualian.
+3. Tampilan: frontend menampilkan daftar "film disembunyikan" dengan tombol hapus per film (pengaman bila deteksi salah).
+
+**Implementasi.** `nb.py` tidak diubah. Modul baru `backend/app/services/query_sentiment.py`; `recommender.py` meminta `n + jumlah_dikecualikan` hasil lalu membuang film yang dikecualikan dan memotong ke `n`; `main.py` memanggil deteksi di `/recommend`. Evaluasi resmi tidak terpengaruh (nilai bawaan kosong). Bila analisis sentimen gagal, `/recommend` tetap berhasil dan pengecualian dari query dilewati.
+
+**Kontrak API.** Request `POST /recommend`: field opsional `excluded_movie_ids: string[]` (maksimal 200). Response: `excluded_movies: [{title, movie_ids}]`. Frontend menyimpan semua `movie_ids` di state sesi dan mengirimnya lagi; menghapus film dari daftar = tidak mengirim lagi `movie_ids` miliknya.
+
+**Evaluasi: hanya kualitatif.** Data uji ReDial tidak berisi query bergaya ini, jadi Recall tidak bisa mengukurnya. Demo: 13 query ilustrasi buatan sendiri dengan penilaian ideal yang ditulis sebelum hasil dilihat (`scripts/demo_query_sentiment.py`, `docs/query_sentiment_demo.txt`).
+- 10 dari 13 sesuai ideal; 3 berbeda, dan ketiganya batasan yang sudah diketahui (daftar berkoma, sarkasme, judul 2 huruf). Jadi 10/13 bukan tingkat keberhasilan.
+- Pengecualian terdeteksi pada 7 query; Top-10 berubah pada 4 query (film yang dibenci keluar dan diganti film lain yang sejenis). Pada 3 query film yang dikecualikan memang tidak ada di Top-10 sejak awal.
+- Film yang dibenci muncul di Top-10 sebelum K30 pada 4 query, sejalan dengan keterbatasan retrieval berbasis kemiripan teks (tidak membedakan "loved X" dan "hated X"). Ini contoh, bukan angka.
+- **Tidak ada klaim kenaikan akurasi.** Sampel kecil dan dipilih sendiri.
+
+**Keterbatasan.**
+- Model sentimen dilatih dari tweet, bukan ulasan film; negasi, sarkasme, dan kalimat campuran bisa salah (contoh: "Oh great, another Wonder Woman" berlabel NETRAL; "I don't hate Get Out" lolos hanya karena label NETRAL 0,54).
+- Daftar berkoma ("I hated A, B and C"): hanya film pertama yang dijamin dikecualikan (sengaja aman gagal: lebih baik terlewat daripada menyembunyikan film yang disukai).
+- Judul pendek dan umum ("It", "Up", "Her") tidak dikenali atau rawan salah cocok. Dalam demo, "I hated It" tidak mengecualikan apa pun dan It (2017) tetap di peringkat 1.
+- Ketidaksukaan **genre** ("I hate horror movies") tidak ditangani; hasil tetap penuh film horor.
+- Film yang disebut positif di query tidak dikecualikan dan tidak dipakai sebagai acuan tambahan.
+- Hanya film yang ada di datastore yang dikenali; hanya bahasa Inggris.
+- Model RoBERTa dimuat saat query pertama yang memuat judul dikenali, jadi respons pertama itu lambat (sekitar 1,6 detik pada demo).
+- Panel tetangga di UI tetap menampilkan film yang dikecualikan (hanya hasil Top-N yang disaring).
+- Frasa umum yang kebetulan juga judul film bisa salah cocok (terkonfirmasi: "superhero movie" dan "scary movie" cocok dengan film bernama sama). Jika klausa semacam "I don't want a scary movie" berlabel NEGATIF, film itu ikut disembunyikan; pengguna bisa menghapusnya dari daftar "film disembunyikan". Seberapa luas masalah ini belum diukur.
+
+---

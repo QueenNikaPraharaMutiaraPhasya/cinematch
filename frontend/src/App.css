@@ -1061,3 +1061,19 @@ input:focus {
     transition-duration: 0.01ms !important;
   }
 }
+
+.sentiment-badge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 14px 0;
+  padding: 10px 14px;
+  border: 1px solid currentColor;
+  border-left-width: 4px;
+  font-size: 0.95rem;
+}
+.sentiment-badge strong { letter-spacing: 0.06em; }
+.sentiment-badge.positive { color: #4ade80; }
+.sentiment-badge.neutral { color: #facc15; }
+.sentiment-badge.negative { color: #f87171; }

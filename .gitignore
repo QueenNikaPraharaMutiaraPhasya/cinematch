@@ -17,3 +17,5 @@ dist/
 .vscode/
 Thumbs.db
 .DS_Store
+# Cadangan lokal
+*.bak

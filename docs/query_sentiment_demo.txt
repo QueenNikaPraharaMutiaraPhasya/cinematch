@@ -1,0 +1,437 @@
+==============================================================================
+[1] I hated Get Out but I loved The Sixth Sense, give me something scary
+    Catatan: kalimat campuran dengan 'but'
+    Klausa berjudul dan label model:
+      - "I hated Get Out" -> NEGATIVE (0.88)
+      - "I loved The Sixth Sense" -> POSITIVE (0.98)
+    Dikecualikan: Get Out   | ideal: Get Out
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 1602 ms
+    Top-10 TANPA K30:
+     1. It (2017)  (21 suara)
+     2. The Conjuring (2013)  (10 suara)
+     3. Get Out (2017)  (8 suara)
+     4. The Shining (1980)  (7 suara)
+     5. The Silence of the Lambs (1991)  (7 suara)
+     6. The Exorcist (1973)  (7 suara)
+     7. The Babadook (2014)  (6 suara)
+     8. Happy Death Day (2017)  (5 suara)
+     9. The Others (2001)  (5 suara)
+    10. Unbreakable (2000)  (4 suara)
+    Top-10 DENGAN K30:
+     1. It (2017)  (21 suara)
+     2. The Conjuring (2013)  (10 suara)
+     3. The Shining (1980)  (7 suara)
+     4. The Silence of the Lambs (1991)  (7 suara)
+     5. The Exorcist (1973)  (7 suara)
+     6. The Babadook (2014)  (6 suara)
+     7. Happy Death Day (2017)  (5 suara)
+     8. The Others (2001)  (5 suara)
+     9. Unbreakable (2000)  (4 suara)
+    10. Psycho (1960)  (4 suara)
+    Keluar: Get Out (2017)
+    Masuk : Psycho (1960)
+    Cek: film ditolak masih di Top-10 = tidak; jumlah hasil = 10
+==============================================================================
+[2] I really didn't like Wonder Woman, give me a different superhero movie
+    Catatan: negasi
+    Klausa berjudul dan label model:
+      - "I really didn't like Wonder Woman" -> NEGATIVE (0.87)
+      - "give me a different superhero movie" -> NEUTRAL (0.70)
+    Dikecualikan: Wonder Woman   | ideal: Wonder Woman
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 48 ms
+    Top-10 TANPA K30:
+     1. The Avengers (2012)  (19 suara)
+     2. Thor: Ragnarok (2017)  (14 suara)
+     3. Justice League (2017)  (13 suara)
+     4. Wonder Woman (2017)  (12 suara)
+     5. Deadpool (2016)  (11 suara)
+     6. Logan (2017)  (10 suara)
+     7. Spider-Man: Homecoming (2017)  (10 suara)
+     8. Guardians of the Galaxy (2014)  (10 suara)
+     9. Iron Man (2008)  (9 suara)
+    10. Black Panther (2018)  (8 suara)
+    Top-10 DENGAN K30:
+     1. The Avengers (2012)  (19 suara)
+     2. Thor: Ragnarok (2017)  (14 suara)
+     3. Justice League (2017)  (13 suara)
+     4. Deadpool (2016)  (11 suara)
+     5. Logan (2017)  (10 suara)
+     6. Spider-Man: Homecoming (2017)  (10 suara)
+     7. Guardians of the Galaxy (2014)  (10 suara)
+     8. Iron Man (2008)  (9 suara)
+     9. Black Panther (2018)  (8 suara)
+    10. The Dark Knight (2008)  (7 suara)
+    Keluar: Wonder Woman (2017)
+    Masuk : The Dark Knight (2008)
+    Cek: film ditolak masih di Top-10 = tidak; jumlah hasil = 10
+==============================================================================
+[3] I loved Black Panther, show me more like it
+    Catatan: film yang disukai tidak dikecualikan (K30 tidak menangani 'film yang disebut positif')
+    Klausa berjudul dan label model:
+      - "I loved Black Panther" -> POSITIVE (0.98)
+    Dikecualikan: (tidak ada)   | ideal: (tidak ada)
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 48 ms
+    Top-10 TANPA K30:
+     1. The Avengers (2012)  (14 suara)
+     2. Logan (2017)  (14 suara)
+     3. Thor: Ragnarok (2017)  (11 suara)
+     4. Deadpool (2016)  (10 suara)
+     5. Captain America: Civil War (2016)  (9 suara)
+     6. Iron Man (2008)  (9 suara)
+     7. Wonder Woman (2017)  (9 suara)
+     8. Guardians of the Galaxy (2014)  (7 suara)
+     9. Justice League (2017)  (6 suara)
+    10. Spider-Man: Homecoming (2017)  (6 suara)
+    Top-10 DENGAN K30:
+     1. The Avengers (2012)  (14 suara)
+     2. Logan (2017)  (14 suara)
+     3. Thor: Ragnarok (2017)  (11 suara)
+     4. Deadpool (2016)  (10 suara)
+     5. Captain America: Civil War (2016)  (9 suara)
+     6. Iron Man (2008)  (9 suara)
+     7. Wonder Woman (2017)  (9 suara)
+     8. Guardians of the Galaxy (2014)  (7 suara)
+     9. Justice League (2017)  (6 suara)
+    10. Spider-Man: Homecoming (2017)  (6 suara)
+    Keluar: -
+    Masuk : -
+    Cek: film ditolak masih di Top-10 = tidak; jumlah hasil = 10
+==============================================================================
+[4] I hate Scarface. I want a good crime movie
+    Catatan: dua kalimat
+    Klausa berjudul dan label model:
+      - "I hate Scarface" -> NEGATIVE (0.85)
+    Dikecualikan: Scarface   | ideal: Scarface
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 41 ms
+    Top-10 TANPA K30:
+     1. Scarface (1983)  (10 suara)
+     2. Goodfellas (1990)  (10 suara)
+     3. The Departed (2006)  (10 suara)
+     4. Seven (1995)  (10 suara)
+     5. Reservoir Dogs (1992)  (7 suara)
+     6. Heat (1996)  (7 suara)
+     7. Pulp Fiction (1994)  (6 suara)
+     8. The Usual Suspects (1995)  (6 suara)
+     9. Zodiac (2007)  (6 suara)
+    10. The Silence of the Lambs (1991)  (5 suara)
+    Top-10 DENGAN K30:
+     1. Goodfellas (1990)  (10 suara)
+     2. The Departed (2006)  (10 suara)
+     3. Seven (1995)  (10 suara)
+     4. Reservoir Dogs (1992)  (7 suara)
+     5. Heat (1996)  (7 suara)
+     6. Pulp Fiction (1994)  (6 suara)
+     7. The Usual Suspects (1995)  (6 suara)
+     8. Zodiac (2007)  (6 suara)
+     9. The Silence of the Lambs (1991)  (5 suara)
+    10. Casino (1995)  (5 suara)
+    Keluar: Scarface (1983)
+    Masuk : Casino (1995)
+    Cek: film ditolak masih di Top-10 = tidak; jumlah hasil = 10
+==============================================================================
+[5] I loved Pulp Fiction but hated Misery
+    Catatan: kalimat campuran
+    Klausa berjudul dan label model:
+      - "I loved Pulp Fiction" -> POSITIVE (0.97)
+      - "hated Misery" -> NEGATIVE (0.73)
+    Dikecualikan: Misery   | ideal: Misery
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 44 ms
+    Top-10 TANPA K30:
+     1. The Godfather (1972)  (4 suara)
+     2. Inglourious Basterds (2009)  (3 suara)
+     3. The Maze Runner (2014)  (3 suara)
+     4. Blazing Saddles (1974)  (3 suara)
+     5. The Princess Bride (1987)  (3 suara)
+     6. Kill Bill: Volume 1 (2003)  (3 suara)
+     7. Forrest Gump (1994)  (3 suara)
+     8. It's a Wonderful Life (1946)  (3 suara)
+     9. E.T. the Extra-Terrestrial (1982)  (3 suara)
+    10. Total Recall (1990)  (3 suara)
+    Top-10 DENGAN K30:
+     1. The Godfather (1972)  (4 suara)
+     2. Inglourious Basterds (2009)  (3 suara)
+     3. The Maze Runner (2014)  (3 suara)
+     4. Blazing Saddles (1974)  (3 suara)
+     5. The Princess Bride (1987)  (3 suara)
+     6. Kill Bill: Volume 1 (2003)  (3 suara)
+     7. Forrest Gump (1994)  (3 suara)
+     8. It's a Wonderful Life (1946)  (3 suara)
+     9. E.T. the Extra-Terrestrial (1982)  (3 suara)
+    10. Total Recall (1990)  (3 suara)
+    Keluar: -
+    Masuk : -
+    Cek: film ditolak masih di Top-10 = tidak; jumlah hasil = 10
+==============================================================================
+[6] I want something funny like Anchorman
+    Catatan: netral
+    Klausa berjudul dan label model:
+      - "I want something funny like Anchorman" -> NEUTRAL (0.59)
+    Dikecualikan: (tidak ada)   | ideal: (tidak ada)
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 38 ms
+    Top-10 TANPA K30:
+     1. Jumanji (2017)  (12 suara)
+     2. Bridesmaids (2011)  (7 suara)
+     3. Daddy's Home (2015)  (6 suara)
+     4. Daddy's Home 2 (2017)  (6 suara)
+     5. Groundhog Day (1993)  (6 suara)
+     6. Airplane! (1980)  (6 suara)
+     7. Girls Trip (2017)  (6 suara)
+     8. Shaun of the Dead (2004)  (5 suara)
+     9. Step Brothers (2008)  (4 suara)
+    10. Bad Moms (2016)  (4 suara)
+    Top-10 DENGAN K30:
+     1. Jumanji (2017)  (12 suara)
+     2. Bridesmaids (2011)  (7 suara)
+     3. Daddy's Home (2015)  (6 suara)
+     4. Daddy's Home 2 (2017)  (6 suara)
+     5. Groundhog Day (1993)  (6 suara)
+     6. Airplane! (1980)  (6 suara)
+     7. Girls Trip (2017)  (6 suara)
+     8. Shaun of the Dead (2004)  (5 suara)
+     9. Step Brothers (2008)  (4 suara)
+    10. Bad Moms (2016)  (4 suara)
+    Keluar: -
+    Masuk : -
+    Cek: film ditolak masih di Top-10 = tidak; jumlah hasil = 10
+==============================================================================
+[7] I can't stand The Boss Baby, I want a family movie with good humor
+    Catatan: ada koma, tetapi klausa pertama memuat judul dan kata negatif
+    Klausa berjudul dan label model:
+      - "I can't stand The Boss Baby" -> NEGATIVE (0.93)
+    Dikecualikan: The Boss Baby   | ideal: The Boss Baby
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 37 ms
+    Top-10 TANPA K30:
+     1. Mrs. Doubtfire (1993)  (11 suara)
+     2. Inside Out (2015)  (7 suara)
+     3. The Lego Movie (2014)  (6 suara)
+     4. Superbad (2007)  (6 suara)
+     5. Home Alone (1990)  (5 suara)
+     6. Girls Trip (2017)  (5 suara)
+     7. Zootopia  (5 suara)
+     8. Toy Story (1995)  (4 suara)
+     9. Moana (2016)  (4 suara)
+    10. Groundhog Day (1993)  (4 suara)
+    Top-10 DENGAN K30:
+     1. Mrs. Doubtfire (1993)  (11 suara)
+     2. Inside Out (2015)  (7 suara)
+     3. The Lego Movie (2014)  (6 suara)
+     4. Superbad (2007)  (6 suara)
+     5. Home Alone (1990)  (5 suara)
+     6. Girls Trip (2017)  (5 suara)
+     7. Zootopia  (5 suara)
+     8. Toy Story (1995)  (4 suara)
+     9. Moana (2016)  (4 suara)
+    10. Groundhog Day (1993)  (4 suara)
+    Keluar: -
+    Masuk : -
+    Cek: film ditolak masih di Top-10 = tidak; jumlah hasil = 10
+==============================================================================
+[8] I don't hate Get Out, I actually liked it
+    Catatan: jebakan negasi ganda
+    Klausa berjudul dan label model:
+      - "I don't hate Get Out" -> NEUTRAL (0.54)
+    Dikecualikan: (tidak ada)   | ideal: (tidak ada)
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 36 ms
+    Top-10 TANPA K30:
+     1. Black Panther (2018)  (6 suara)
+     2. It (2017)  (6 suara)
+     3. The Shining (1980)  (5 suara)
+     4. The Visit (2015)  (4 suara)
+     5. It (1990)  (3 suara)
+     6. The Exorcist (1973)  (3 suara)
+     7. Hot Fuzz (2007)  (3 suara)
+     8. Oculus (2013)  (3 suara)
+     9. Panic Room (2002)  (3 suara)
+    10. Jigsaw (2017)  (3 suara)
+    Top-10 DENGAN K30:
+     1. Black Panther (2018)  (6 suara)
+     2. It (2017)  (6 suara)
+     3. The Shining (1980)  (5 suara)
+     4. The Visit (2015)  (4 suara)
+     5. It (1990)  (3 suara)
+     6. The Exorcist (1973)  (3 suara)
+     7. Hot Fuzz (2007)  (3 suara)
+     8. Oculus (2013)  (3 suara)
+     9. Panic Room (2002)  (3 suara)
+    10. Jigsaw (2017)  (3 suara)
+    Keluar: -
+    Masuk : -
+    Cek: film ditolak masih di Top-10 = tidak; jumlah hasil = 10
+==============================================================================
+[9] I hated Saw, Scarface and Misery
+    Catatan: DAFTAR: koma memecah klausa, aturan K30 hanya menjamin film pertama
+    Klausa berjudul dan label model:
+      - "I hated Saw" -> NEGATIVE (0.86)
+      - "Scarface and Misery" -> NEUTRAL (0.64)
+    Dikecualikan: Saw   | ideal: Saw, Scarface, Misery
+    Penilaian: BEDA DARI IDEAL   | waktu deteksi: 41 ms
+    Top-10 TANPA K30:
+     1. The Exorcist (1973)  (4 suara)
+     2. Zombieland (2009)  (4 suara)
+     3. Black Panther (2018)  (3 suara)
+     4. A Nightmare on Elm Street (1984)  (3 suara)
+     5. The Maze Runner (2014)  (3 suara)
+     6. Logan (2017)  (3 suara)
+     7. Get Out (2017)  (3 suara)
+     8. Halloween (1978)  (3 suara)
+     9. Forrest Gump (1994)  (3 suara)
+    10. Wind River (2017)  (3 suara)
+    Top-10 DENGAN K30:
+     1. The Exorcist (1973)  (4 suara)
+     2. Zombieland (2009)  (4 suara)
+     3. Black Panther (2018)  (3 suara)
+     4. A Nightmare on Elm Street (1984)  (3 suara)
+     5. The Maze Runner (2014)  (3 suara)
+     6. Logan (2017)  (3 suara)
+     7. Get Out (2017)  (3 suara)
+     8. Halloween (1978)  (3 suara)
+     9. Forrest Gump (1994)  (3 suara)
+    10. Wind River (2017)  (3 suara)
+    Keluar: -
+    Masuk : -
+    Cek: film ditolak masih di Top-10 = tidak; jumlah hasil = 10
+==============================================================================
+[10] Oh great, another Wonder Woman, just what I needed
+    Catatan: SARKASME: model dilatih dari tweet, kemungkinan salah
+    Klausa berjudul dan label model:
+      - "another Wonder Woman" -> NEUTRAL (0.57)
+    Dikecualikan: (tidak ada)   | ideal: Wonder Woman
+    Penilaian: BEDA DARI IDEAL   | waktu deteksi: 36 ms
+    Top-10 TANPA K30:
+     1. Justice League (2017)  (11 suara)
+     2. Thor: Ragnarok (2017)  (10 suara)
+     3. Black Panther (2018)  (8 suara)
+     4. Logan (2017)  (7 suara)
+     5. Wonder Woman (2017)  (6 suara)
+     6. The Avengers (2012)  (5 suara)
+     7. Atomic Blonde (2017)  (4 suara)
+     8. Deadpool (2016)  (4 suara)
+     9. Guardians of the Galaxy (2014)  (4 suara)
+    10. Iron Man (2008)  (4 suara)
+    Top-10 DENGAN K30:
+     1. Justice League (2017)  (11 suara)
+     2. Thor: Ragnarok (2017)  (10 suara)
+     3. Black Panther (2018)  (8 suara)
+     4. Logan (2017)  (7 suara)
+     5. Wonder Woman (2017)  (6 suara)
+     6. The Avengers (2012)  (5 suara)
+     7. Atomic Blonde (2017)  (4 suara)
+     8. Deadpool (2016)  (4 suara)
+     9. Guardians of the Galaxy (2014)  (4 suara)
+    10. Iron Man (2008)  (4 suara)
+    Keluar: -
+    Masuk : -
+    Cek: film ditolak masih di Top-10 = tidak; jumlah hasil = 10
+==============================================================================
+[11] I hate horror movies
+    Catatan: tanpa judul film; analyzer tidak boleh dipanggil
+    Tidak ada judul film dikenali (analyzer tidak dipanggil).
+    Dikecualikan: (tidak ada)   | ideal: (tidak ada)
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 0 ms
+    Top-10 TANPA K30:
+     1. It (2017)  (34 suara)
+     2. The Conjuring (2013)  (12 suara)
+     3. It (1990)  (10 suara)
+     4. Get Out (2017)  (10 suara)
+     5. Saw (2004)  (9 suara)
+     6. Insidious (2011)  (9 suara)
+     7. The Shining (1980)  (7 suara)
+     8. Jigsaw (2017)  (7 suara)
+     9. Halloween (1978)  (7 suara)
+    10. Annabelle (2014)  (6 suara)
+    Top-10 DENGAN K30:
+     1. It (2017)  (34 suara)
+     2. The Conjuring (2013)  (12 suara)
+     3. It (1990)  (10 suara)
+     4. Get Out (2017)  (10 suara)
+     5. Saw (2004)  (9 suara)
+     6. Insidious (2011)  (9 suara)
+     7. The Shining (1980)  (7 suara)
+     8. Jigsaw (2017)  (7 suara)
+     9. Halloween (1978)  (7 suara)
+    10. Annabelle (2014)  (6 suara)
+    Keluar: -
+    Masuk : -
+    Cek: film ditolak masih di Top-10 = tidak; jumlah hasil = 10
+==============================================================================
+[12] I hated It, give me something less scary
+    Catatan: JUDUL 2 HURUF: sengaja tidak dikenali oleh aturan 1B
+    Tidak ada judul film dikenali (analyzer tidak dipanggil).
+    Dikecualikan: (tidak ada)   | ideal: It
+    Penilaian: BEDA DARI IDEAL   | waktu deteksi: 1 ms
+    Top-10 TANPA K30:
+     1. It (2017)  (25 suara)
+     2. Get Out (2017)  (18 suara)
+     3. The Conjuring (2013)  (13 suara)
+     4. Scream (1996)  (11 suara)
+     5. The Shining (1980)  (10 suara)
+     6. Psycho (1960)  (9 suara)
+     7. The Exorcist (1973)  (7 suara)
+     8. Annabelle (2014)  (6 suara)
+     9. It (1990)  (5 suara)
+    10. Insidious (2011)  (5 suara)
+    Top-10 DENGAN K30:
+     1. It (2017)  (25 suara)
+     2. Get Out (2017)  (18 suara)
+     3. The Conjuring (2013)  (13 suara)
+     4. Scream (1996)  (11 suara)
+     5. The Shining (1980)  (10 suara)
+     6. Psycho (1960)  (9 suara)
+     7. The Exorcist (1973)  (7 suara)
+     8. Annabelle (2014)  (6 suara)
+     9. It (1990)  (5 suara)
+    10. Insidious (2011)  (5 suara)
+    Keluar: -
+    Masuk : -
+    Cek: film ditolak masih di Top-10 = tidak; jumlah hasil = 10
+==============================================================================
+[13] Get Out was terrible but The Sixth Sense was great
+    Catatan: kalimat campuran tanpa kata 'hate'
+    Klausa berjudul dan label model:
+      - "Get Out was terrible" -> NEGATIVE (0.90)
+      - "The Sixth Sense was great" -> POSITIVE (0.98)
+    Dikecualikan: Get Out   | ideal: Get Out
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 44 ms
+    Top-10 TANPA K30:
+     1. It (2017)  (12 suara)
+     2. The Silence of the Lambs (1991)  (7 suara)
+     3. Get Out (2017)  (6 suara)
+     4. The Others (2001)  (5 suara)
+     5. The Babadook (2014)  (5 suara)
+     6. Shutter Island (2010)  (5 suara)
+     7. The Exorcist (1973)  (5 suara)
+     8. The Shining (1980)  (4 suara)
+     9. Psycho (1960)  (4 suara)
+    10. A Nightmare on Elm Street (1984)  (4 suara)
+    Top-10 DENGAN K30:
+     1. It (2017)  (12 suara)
+     2. The Silence of the Lambs (1991)  (7 suara)
+     3. The Others (2001)  (5 suara)
+     4. The Babadook (2014)  (5 suara)
+     5. Shutter Island (2010)  (5 suara)
+     6. The Exorcist (1973)  (5 suara)
+     7. The Shining (1980)  (4 suara)
+     8. Psycho (1960)  (4 suara)
+     9. A Nightmare on Elm Street (1984)  (4 suara)
+    10. Annabelle 2 (2017)  (4 suara)
+    Keluar: Get Out (2017)
+    Masuk : Annabelle 2 (2017)
+    Cek: film ditolak masih di Top-10 = tidak; jumlah hasil = 10
+==============================================================================
+RINGKASAN
+  [ 1] SESUAI IDEAL                       terdeteksi: Get Out
+  [ 2] SESUAI IDEAL                       terdeteksi: Wonder Woman
+  [ 3] SESUAI IDEAL                       terdeteksi: -
+  [ 4] SESUAI IDEAL                       terdeteksi: Scarface
+  [ 5] SESUAI IDEAL                       terdeteksi: Misery
+  [ 6] SESUAI IDEAL                       terdeteksi: -
+  [ 7] SESUAI IDEAL                       terdeteksi: The Boss Baby
+  [ 8] SESUAI IDEAL                       terdeteksi: -
+  [ 9] BEDA DARI IDEAL                    terdeteksi: Saw
+  [10] BEDA DARI IDEAL                    terdeteksi: -
+  [11] SESUAI IDEAL                       terdeteksi: -
+  [12] BEDA DARI IDEAL                    terdeteksi: -
+  [13] SESUAI IDEAL                       terdeteksi: Get Out
+  Sesuai ideal: 10 | Beda dari ideal: 3 | Tidak dinilai: 0 dari 13 query
+  Film ditolak masih muncul di Top-10 pada 0 query (seharusnya 0).
+PERINGATAN: query ini ILUSTRASI buatan sendiri (bukan sampel acak). Angka di atas bukan ukuran akurasi dan tidak mendukung klaim peningkatan kualitas.
