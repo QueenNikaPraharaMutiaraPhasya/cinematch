@@ -2,7 +2,6 @@
 """API CineMatch (prototype implementasi konsep NBCRS).
 Jalankan dari folder proyek (cinematch):  python -m uvicorn backend.app.main:app --port 8000"""
 
-import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -11,17 +10,15 @@ from backend.app.schemas import SentimentRequest, SentimentResponse
 from backend.app.services import sentiment
 
 from .schemas import (
-    ExcludedMovieOut,
+    MAX_EXCLUSIONS,
     NeighborOut,
     RecommendationOut,
     RecommendRequest,
     RecommendResponse,
     SupporterOut,
 )
-from .services.query_sentiment import detect_disliked, flagged_ids, group_excluded
+from .services.query_sentiment import analyze_exclusions, flagged_ids, group_excluded
 from .services.recommender import MODEL_NAME, Recommender
-
-logger = logging.getLogger("cinematch")
 
 MAX_SUPPORTERS = 5  # pendukung teratas yang ditampilkan per rekomendasi
 
@@ -63,14 +60,12 @@ def health(request: Request):
 def recommend_endpoint(body: RecommendRequest, request: Request):
     rec = request.app.state.recommender
 
-    # K30 (per sesi): film yang ditolak di query ini digabung dengan daftar kiriman klien.
-    # Kegagalan analisis sentimen tidak boleh merusak rekomendasi: dicatat, lalu dilewati.
-    try:
-        flagged = detect_disliked(body.query, rec.title_index, sentiment.analyze_many)
-    except Exception:
-        logger.warning("K30: analisis sentimen query gagal; pengecualian dari query dilewati", exc_info=True)
-        flagged = []
-    excluded_ids = list(dict.fromkeys([*body.excluded_movie_ids, *flagged_ids(flagged)]))
+    analysis_status, flagged = analyze_exclusions(
+        body.query, rec.title_index, sentiment.analyze_many, enabled=body.k30_enabled
+    )
+    previous = set(body.excluded_movie_ids)
+    new_ids = [mid for mid in flagged_ids(flagged) if mid not in previous]
+    excluded_ids = list(dict.fromkeys(body.excluded_movie_ids)) + new_ids
 
     try:
         res = rec.recommend_text(body.query, k=body.k, n=body.n, excluded_movie_ids=excluded_ids)
@@ -114,8 +109,13 @@ def recommend_endpoint(body: RecommendRequest, request: Request):
         message=res.message,
         neighbors=neighbors,
         recommendations=recommendations,
-        excluded_movies=[ExcludedMovieOut(**g) for g in group_excluded(excluded_ids, rec.title_index)],
+        analysis_status=analysis_status,
+        newly_detected_ids=new_ids,
+        excluded_movies=group_excluded(excluded_ids[:MAX_EXCLUSIONS], rec.title_index),
+        turn_only_movies=group_excluded(excluded_ids[MAX_EXCLUSIONS:], rec.title_index),
     )
+
+
 @app.post("/sentiment", response_model=SentimentResponse)
 def analyze_sentiment(req: SentimentRequest):
     return sentiment.analyze(req.text)

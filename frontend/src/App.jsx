@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { flattenMovies, readSession, saveSession } from './session.js'
 import './App.css'
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
@@ -26,13 +27,13 @@ function formatDetail(detail) {
   return ''
 }
 
-async function requestRecommendations({ query, k, n }, signal) {
+async function requestRecommendations({ query, k, n, excluded_movie_ids }, signal) {
   let response
   try {
     response = await fetch(`${API_URL}/recommend`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, k, n, show_neighbors: 10 }),
+      body: JSON.stringify({ query, k, n, excluded_movie_ids, show_neighbors: 10 }),
       signal,
     })
   } catch (err) {
@@ -44,17 +45,6 @@ async function requestRecommendations({ query, k, n }, signal) {
     try { detail = formatDetail((await response.json()).detail) } catch { /* non-JSON response */ }
     throw new Error(`Server menolak permintaan (HTTP ${response.status})${detail ? `: ${detail}` : ''}`)
   }
-  return response.json()
-}
-
-async function requestSentiment(text, signal) {
-  const response = await fetch(`${API_URL}/sentiment`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
-    signal,
-  })
-  if (!response.ok) throw new Error(`HTTP ${response.status}`)
   return response.json()
 }
 
@@ -82,26 +72,25 @@ function NeighborContext({ text }) {
   const shown = long && !expanded ? `${text.slice(0, CONTEXT_PREVIEW).trimEnd()}…` : text
   return <p className="nb-context">“{shown}”{long && <> <button type="button" className="link-button" onClick={() => setExpanded(!expanded)}>{expanded ? 'ringkas' : 'selengkapnya'}</button></>}</p>
 }
-const SENTIMENT_INFO = {
-  POSITIVE: { icon: '😊', text: 'POSITIF', cls: 'positive' },
-  NEUTRAL: { icon: '😐', text: 'NETRAL', cls: 'neutral' },
-  NEGATIVE: { icon: '😞', text: 'NEGATIF', cls: 'negative' },
-}
-
-function SentimentBadge({ sentiment }) {
-  if (!sentiment) return null
-  const info = SENTIMENT_INFO[sentiment.label] ?? SENTIMENT_INFO.NEUTRAL
+function AnalysisNotice({ result }) {
+  const messages = {
+    SUCCESS: 'Analisis penolakan film selesai.',
+    NOT_APPLICABLE: 'Tidak ada judul film yang dikenali untuk dianalisis.',
+    DISABLED: 'Analisis penolakan film dinonaktifkan.',
+    FAILED: 'Analisis penolakan film gagal. Pengecualian sebelumnya tetap berlaku.',
+  }
+  const temporary = flattenMovies(result.turn_only_movies ?? [])
   return (
-    <div className={`sentiment-badge ${info.cls}`}>
-      <span className="eyebrow">// SENTIMENT ANALYSIS</span>
-      <span>
-        {info.icon} Sentimen query: <strong>{info.text}</strong> (skor model {sentiment.score.toFixed(2)})
-      </span>
+    <div className={result.analysis_status === 'FAILED' ? 'alert' : 'meta'} role="status">
+      {messages[result.analysis_status] ?? 'Status analisis penolakan film tidak tersedia.'}
+      {temporary.length > 0 && <p>Batas 200 ID tercapai. Hanya disembunyikan kali ini: {
+        temporary.map(movie => movie.title + ' (' + movie.id + ')').join(', ')
+      }.</p>}
     </div>
   )
 }
 
-function Results({ result, sentiment }) {
+function Results({ result }) {
   const { recommendations, neighbors, k, top_similarity: topSimilarity } = result
   if (recommendations.length === 0) return <p className="status">Tidak ada rekomendasi yang dapat dihitung untuk query ini.</p>
   const maxVotes = Math.max(...recommendations.map((r) => r.votes))
@@ -111,7 +100,7 @@ function Results({ result, sentiment }) {
       <section className="recommendation-section" aria-label="Rekomendasi film">
         <div className="section-heading compact"><span className="eyebrow">// OUTPUT GENERATED</span><h2>Your movie matches<span className="accent">.</span></h2><p>Top-{recommendations.length} rekomendasi berdasarkan percakapan serupa.</p></div>
         <p className="meta">Query: “{result.query}”. Dihitung dari {k} percakapan terdekat.{topSimilarity != null && <> Kemiripan teks tetangga terdekat: <strong>{topSimilarity.toFixed(3)}</strong> (bukan ukuran keyakinan sistem).</>}</p>
-        <SentimentBadge sentiment={sentiment} />
+
         <ol className="cards">
           {recommendations.map((r) => (
             <li key={r.movie_id} className="movie-card">
@@ -128,7 +117,7 @@ function Results({ result, sentiment }) {
       </section>
       <details className="neighbors" open>
         <summary><span className="eyebrow">// NEIGHBORHOOD DATA</span><h2>Similar conversations</h2></summary>
-        <p className="meta">{neighbors.length} percakapan teratas dari {k} tetangga yang dipakai untuk voting. Judul tebal masuk Top-{recommendations.length}.</p>
+        <p className="meta">{neighbors.length} percakapan teratas dari {k} tetangga yang dipakai untuk voting. Judul tebal masuk Top-{recommendations.length}. Percakapan asli dapat menyebut film tersembunyi.</p>
         <ol className="neighbor-list">{neighbors.map((nb) => <li key={nb.conversation_id}><div className="nb-head">#{nb.rank} · similarity {nb.similarity.toFixed(3)} · conversation {nb.conversation_id}</div><NeighborContext text={nb.context} /><p className="nb-items">Film yang disarankan: {nb.items.map((title, i) => <Fragment key={`${title}-${i}`}>{i > 0 && ', '}{topTitles.has(title) ? <strong className="nb-hit">{title}</strong> : title}</Fragment>)}</p></li>)}</ol>
       </details>
     </div>
@@ -141,7 +130,8 @@ export default function App() {
   const [nText, setNText] = useState(String(DEFAULT_N))
   const [phase, setPhase] = useState('idle')
   const [result, setResult] = useState(null)
-  const [sentiment, setSentiment] = useState(null)
+  const [movies, setMovies] = useState(readSession)
+  const [storageError, setStorageError] = useState(false)
   const [error, setError] = useState('')
   const controllerRef = useRef(null)
   const kError = validateInt(kText, 1, 200)
@@ -152,23 +142,58 @@ export default function App() {
   const isShortQuery = wordCount > 0 && wordCount < SHORT_QUERY_WORDS
   const loading = phase === 'loading'
 
-  async function submit(text) {
-    if (!text.trim() || hasSettingsError) return
+  useEffect(() => () => controllerRef.current?.abort(), [])
+
+  function updateMovies(next) {
+    setMovies(next)
+    setStorageError(!saveSession(next))
+  }
+
+  function editSession(id) {
     controllerRef.current?.abort()
-    const controller = new AbortController()
-    controllerRef.current = controller
-    setPhase('loading'); setError(''); setSentiment(null)
-    requestSentiment(text, controller.signal).then(setSentiment).catch(() => {})
-    try {
-      const data = await requestRecommendations({ query: text, k: Number.parseInt(kText, 10), n: Number.parseInt(nText, 10) }, controller.signal)
-      const sentiment = await requestSentiment(text, controller.signal)
-      setResult(data); setSentiment(sentiment); setPhase('done')
-      window.setTimeout(() => document.getElementById('results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
-    } catch (err) {
-      if (err.name === 'AbortError') return
-      setError(err.message); setPhase('error')
+    controllerRef.current = null
+    setPhase('idle')
+    setResult(null)
+    setError('')
+    if (id === undefined) {
+      setQuery('')
+      resetSettings()
+      updateMovies([])
+    } else {
+      updateMovies(movies.filter(movie => movie.id !== id))
     }
   }
+
+  async function submit(text) {
+    if (!text.trim() || hasSettingsError || controllerRef.current) return
+    const controller = new AbortController()
+    controllerRef.current = controller
+    setPhase('loading')
+    setError('')
+    try {
+      const data = await requestRecommendations({
+        query: text,
+        k: Number(kText),
+        n: Number(nText),
+        excluded_movie_ids: movies.map(movie => movie.id),
+      }, controller.signal)
+      if (controller.signal.aborted || controllerRef.current !== controller) return
+      if (data.excluded_movies) updateMovies(flattenMovies(data.excluded_movies))
+      setResult(data)
+      setPhase('done')
+    } catch (err) {
+      if (controller.signal.aborted || controllerRef.current !== controller) return
+      setError(err.message)
+      setPhase('error')
+    } finally {
+      if (controllerRef.current === controller) controllerRef.current = null
+    }
+  }
+
+  useEffect(() => {
+    if (phase === 'done') document.getElementById('results')?.scrollIntoView({ behavior: 'smooth' })
+  }, [phase])
+
   function handleSubmit(event) { event.preventDefault(); submit(query) }
   function handleExample(text) { setQuery(text); submit(text) }
   function resetSettings() { setKText(String(DEFAULT_K)); setNText(String(DEFAULT_N)) }
@@ -205,12 +230,28 @@ export default function App() {
             </div>
             <div className="terminal-bottom"><span><i/> READY TO PROCESS</span><span>POWERED BY NBCRS</span></div>
           </form>
+          <section className="session-controls" aria-label="Pengecualian sesi">
+            <div className="input-bottom">
+              <strong>Film disembunyikan ({movies.length}/200)</strong>
+              <button className="link-button" type="button" onClick={() => editSession()}>Reset sesi</button>
+            </div>
+            {movies.length > 0 && <div className="session-list">
+              {movies.map(({ id, title }) => (
+                <button key={id} className="chip" type="button" onClick={() => editSession(id)}
+                  aria-label={'Izinkan lagi ' + title + ' (' + id + ')'}>
+                  {title} ({id}) ? Izinkan lagi ?
+                </button>
+              ))}
+            </div>}
+            {storageError && <p role="alert">Penyimpanan tab gagal. Daftar saat ini hanya berlaku di halaman ini.</p>}
+          </section>
           <div aria-live="polite" className="live-output">
+            {phase === 'done' && <AnalysisNotice result={result} />}
             {phase === 'idle' && <HowItWorks/>}
             {loading && <p className="status"><span className="spinner"/> SCANNING NEIGHBORHOOD DATABASE...</p>}
             {phase === 'error' && <div className="alert" role="alert"><strong>! SYSTEM ERROR</strong><br/>{error}</div>}
             {phase === 'done' && result.status === 'empty_query' && <p className="status">{result.message}</p>}
-            {phase === 'done' && result.status === 'ok' && <Results result={result} sentiment={sentiment}/>}
+            {phase === 'done' && result.status === 'ok' && <Results result={result}/>}
           </div>
         </section>
 

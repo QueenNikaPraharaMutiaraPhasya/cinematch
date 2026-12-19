@@ -20,7 +20,9 @@ Pemanggil sentimen disuntikkan lewat parameter `analyzer` supaya modul ini bisa 
 tanpa memuat model.
 """
 
+import logging
 import re
+from enum import StrEnum
 from dataclasses import dataclass, field
 
 _YEAR_RE = re.compile(r"\s*\(\d{4}\)\s*$")
@@ -138,18 +140,36 @@ class FlaggedTitle:
     score: float          # keyakinan model untuk label NEGATIVE
 
 
-def detect_disliked(query, index: TitleIndex, analyzer) -> list:
-    """Kembalikan film yang disebut dalam klausa NEGATIVE.
+class AnalysisStatus(StrEnum):
+    SUCCESS = "SUCCESS"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+    DISABLED = "DISABLED"
+    FAILED = "FAILED"
 
-    analyzer: fungsi list[str] -> list[dict] dengan kunci "label" dan "score"
-    (di aplikasi: sentiment.analyze_many). Hanya klausa yang memuat judul yang dianalisis;
-    bila tidak ada judul, analyzer tidak dipanggil sama sekali."""
+
+def analyze_exclusions(query, index, analyzer, *, enabled):
+    """Separate skipped analysis from a valid empty set of rejections."""
+    if not enabled:
+        return AnalysisStatus.DISABLED, []
+    try:
+        return _classify_titles(query, index, analyzer)
+    except Exception:
+        logging.getLogger("cinematch").warning("K30 analysis failed", exc_info=True)
+        return AnalysisStatus.FAILED, []
+
+
+def detect_disliked(query, index: TitleIndex, analyzer) -> list:
+    """Compatibility entry point for callers that expect exceptions and a list."""
+    return _classify_titles(query, index, analyzer)[1]
+
+
+def _classify_titles(query, index, analyzer):
     if not isinstance(query, str) or not query.strip():
-        return []
+        return AnalysisStatus.NOT_APPLICABLE, []
     text = normalize_text(query)
     matches = find_titles(text, index)
     if not matches:
-        return []
+        return AnalysisStatus.NOT_APPLICABLE, []
 
     clauses = split_clauses(text, [(s, e) for s, e, _ in matches])
     per_clause = []   # (teks klausa, [entry, ...])
@@ -164,7 +184,9 @@ def detect_disliked(query, index: TitleIndex, analyzer) -> list:
 
     flagged, seen = [], set()
     for (clause, entries), res in zip(per_clause, results):
-        if res.get("label") != "NEGATIVE":
+        if res.get("label") not in {"NEGATIVE", "POSITIVE", "NEUTRAL"}:
+            raise ValueError("Invalid sentiment label")
+        if res["label"] != "NEGATIVE":
             continue
         for entry in entries:
             if entry["name"] in seen:
@@ -176,7 +198,7 @@ def detect_disliked(query, index: TitleIndex, analyzer) -> list:
                 clause=clause,
                 score=float(res.get("score", 0.0)),
             ))
-    return flagged
+    return AnalysisStatus.SUCCESS, flagged
 
 
 def flagged_ids(flagged) -> list:

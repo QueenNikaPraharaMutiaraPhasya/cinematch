@@ -168,3 +168,93 @@ def test_group_excluded_id_asing_dan_duplikat():
     idx = build_title_index([[("1", "Film Satu (2000)")]])
     out = group_excluded(["1", "1", "77"], idx)
     assert out == [{"title": "Film Satu", "movie_ids": ["1"]}, {"title": "id 77", "movie_ids": ["77"]}]
+
+
+@pytest.mark.parametrize("query, enabled, status, new", [
+    ("I hate Film Satu", True, "SUCCESS", ["1"]),
+    ("I love Film Satu", True, "SUCCESS", []),
+    ("nothing here", True, "NOT_APPLICABLE", []),
+    ("I hate Film Satu", False, "DISABLED", []),
+])
+def test_analysis_contract(client, query, enabled, status, new):
+    result = _post(client, query=query, k30_enabled=enabled)
+    assert result["analysis_status"] == status
+    assert result["newly_detected_ids"] == new
+    assert len(client.analyzer.calls) == int(status == "SUCCESS")
+
+
+def test_failed_is_visible_and_private(client, monkeypatch):
+    def fail(texts):
+        raise RuntimeError("private detail")
+    monkeypatch.setattr(main.sentiment, "analyze_many", fail)
+    result = _post(client, query="I hate Film Satu", excluded_movie_ids=["2", "2"])
+    assert result["analysis_status"] == "FAILED"
+    assert "private detail" not in str(result)
+    assert _ids(result) == ["1", "3"]
+    assert result["newly_detected_ids"] == []
+
+
+def test_session_capacity(client):
+    old = [str(i) for i in range(100, 300)]
+    result = _post(client, query="I hate Film Satu", excluded_movie_ids=old)
+    assert [i for g in result["excluded_movies"] for i in g["movie_ids"]] == old
+    assert result["turn_only_movies"] == [{"title": "Film Satu", "movie_ids": ["1"]}]
+    assert _ids(result) == ["2", "3"]
+
+
+@pytest.mark.parametrize("bad", ["", "  ", "-1", "abc", None, 1])
+def test_invalid_id(client, bad):
+    response = client.post("/recommend", json={"query": "q", "excluded_movie_ids": [bad]})
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("k29", [False, True])
+@pytest.mark.parametrize("k30", [False, True])
+def test_explicit_variant(client, monkeypatch, k29, k30):
+    from backend.app.services import variant_runner as runner
+    from backend.app.services.nb import recommend
+    store = _data()
+    lookup = {(cid, mid): int(mid != "2") for cid, items in zip(store.conv_ids, store.items)
+              for mid, _ in items}
+    monkeypatch.setattr(runner, "load_liked_lookup", lambda split: lookup)
+    emb = store.emb[0]
+    run = runner.run_variant(store, [("I hate Film Satu", emb)], k29=k29, k30=k30, n=2)
+    assert run["requested"] == run["actual"] == {"k29": k29, "k30": k30, "k": 90, "n": 2}
+    _, original = recommend(emb, store, k=90, n=10)
+    expected = [r.movie_id for r in original if not (k29 and r.movie_id == "2")
+                and not (k30 and r.movie_id == "1")]
+    assert run["rows"][0]["ranking"] == expected[:2]
+    assert len(client.analyzer.calls) == int(k30)
+
+
+def test_invalid_variant_never_returns_fallback(monkeypatch):
+    from backend.app.services import variant_runner as runner
+    def absent(split):
+        raise FileNotFoundError
+    monkeypatch.setattr(runner, "load_liked_lookup", absent)
+    store = _data()
+    queries = [("I hate Film Satu", store.emb[0])]
+    with pytest.raises(FileNotFoundError):
+        runner.run_variant(store, queries, k29=True, k30=False)
+    monkeypatch.setattr(main.sentiment, "analyze_many", lambda texts: 1 / 0)
+    with pytest.raises(RuntimeError, match="FAILED"):
+        runner.run_variant(store, queries, k29=False, k30=True)
+
+
+def test_invalid_classifier_output(client, monkeypatch):
+    monkeypatch.setattr(main.sentiment, "analyze_many", lambda texts: [{}])
+    assert _post(client, query="Film Dua")["analysis_status"] == "FAILED"
+
+
+def test_primary_pair_uses_same_embedding_and_store(client):
+    from backend.app.services.variant_runner import run_variant
+    from backend.app.services.evaluation import rank_nb
+    store = _data()
+    queries = [("I hate Film Satu", store.emb[0]), ("no title", store.emb[1])]
+    original = run_variant(store, queries, k29=False, k30=False, n=2)
+    filtered = run_variant(store, queries, k29=False, k30=True, n=2)
+    expected = rank_nb(store.emb[:2], store, k=90, n=2)
+    assert [row["ranking"] for row in original["rows"]] == expected
+    assert filtered["rows"][0]["ranking"] == ["2", "3"]
+    assert filtered["rows"][1]["analysis_status"] == "NOT_APPLICABLE"
+    assert filtered["rows"][1]["ranking"] == expected[1]
