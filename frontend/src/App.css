@@ -1077,3 +1077,64 @@ input:focus {
 .sentiment-badge.positive { color: #4ade80; }
 .sentiment-badge.neutral { color: #facc15; }
 .sentiment-badge.negative { color: #f87171; }
+/* ---- K30: film disembunyikan per sesi ---- */
+.hidden-panel {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 18px 20px;
+  margin-bottom: 24px;
+}
+.hidden-panel h3 {
+  font: 13px var(--mono);
+  letter-spacing: 0.06em;
+  margin: 8px 0 0;
+}
+.hidden-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hidden-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #9e4e4e;
+  background: #291827;
+  padding: 6px 6px 6px 12px;
+  font: 12px var(--mono);
+}
+.hidden-title {
+  color: #ffb0a8;
+}
+.hidden-remove {
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--text);
+  font: 10px var(--mono);
+  letter-spacing: 0.06em;
+  padding: 6px 10px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.hidden-remove:hover,
+.hidden-remove:focus-visible {
+  border-color: var(--red);
+  color: var(--red);
+}
+.hidden-panel .field-hint {
+  margin-top: 12px;
+}
+.help-text {
+  margin-top: 12px;
+}
+.slow-hint {
+  color: var(--muted);
+  letter-spacing: 0;
+}
+.status:has(.slow-hint) {
+  flex-wrap: wrap;
+  text-align: center;
+}
