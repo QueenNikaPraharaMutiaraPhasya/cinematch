@@ -5,7 +5,7 @@
       - "I hated Get Out" -> NEGATIVE (0.88)
       - "I loved The Sixth Sense" -> POSITIVE (0.98)
     Dikecualikan: Get Out   | ideal: Get Out
-    Penilaian: SESUAI IDEAL   | waktu deteksi: 1602 ms
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 1603 ms
     Top-10 TANPA K30:
      1. It (2017)  (21 suara)
      2. The Conjuring (2013)  (10 suara)
@@ -38,7 +38,7 @@
       - "I really didn't like Wonder Woman" -> NEGATIVE (0.87)
       - "give me a different superhero movie" -> NEUTRAL (0.70)
     Dikecualikan: Wonder Woman   | ideal: Wonder Woman
-    Penilaian: SESUAI IDEAL   | waktu deteksi: 48 ms
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 45 ms
     Top-10 TANPA K30:
      1. The Avengers (2012)  (19 suara)
      2. Thor: Ragnarok (2017)  (14 suara)
@@ -70,7 +70,7 @@
     Klausa berjudul dan label model:
       - "I loved Black Panther" -> POSITIVE (0.98)
     Dikecualikan: (tidak ada)   | ideal: (tidak ada)
-    Penilaian: SESUAI IDEAL   | waktu deteksi: 48 ms
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 38 ms
     Top-10 TANPA K30:
      1. The Avengers (2012)  (14 suara)
      2. Logan (2017)  (14 suara)
@@ -102,7 +102,7 @@
     Klausa berjudul dan label model:
       - "I hate Scarface" -> NEGATIVE (0.85)
     Dikecualikan: Scarface   | ideal: Scarface
-    Penilaian: SESUAI IDEAL   | waktu deteksi: 41 ms
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 38 ms
     Top-10 TANPA K30:
      1. Scarface (1983)  (10 suara)
      2. Goodfellas (1990)  (10 suara)
@@ -135,7 +135,7 @@
       - "I loved Pulp Fiction" -> POSITIVE (0.97)
       - "hated Misery" -> NEGATIVE (0.73)
     Dikecualikan: Misery   | ideal: Misery
-    Penilaian: SESUAI IDEAL   | waktu deteksi: 44 ms
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 45 ms
     Top-10 TANPA K30:
      1. The Godfather (1972)  (4 suara)
      2. Inglourious Basterds (2009)  (3 suara)
@@ -167,7 +167,7 @@
     Klausa berjudul dan label model:
       - "I want something funny like Anchorman" -> NEUTRAL (0.59)
     Dikecualikan: (tidak ada)   | ideal: (tidak ada)
-    Penilaian: SESUAI IDEAL   | waktu deteksi: 38 ms
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 42 ms
     Top-10 TANPA K30:
      1. Jumanji (2017)  (12 suara)
      2. Bridesmaids (2011)  (7 suara)
@@ -199,7 +199,7 @@
     Klausa berjudul dan label model:
       - "I can't stand The Boss Baby" -> NEGATIVE (0.93)
     Dikecualikan: The Boss Baby   | ideal: The Boss Baby
-    Penilaian: SESUAI IDEAL   | waktu deteksi: 37 ms
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 39 ms
     Top-10 TANPA K30:
      1. Mrs. Doubtfire (1993)  (11 suara)
      2. Inside Out (2015)  (7 suara)
@@ -231,7 +231,7 @@
     Klausa berjudul dan label model:
       - "I don't hate Get Out" -> NEUTRAL (0.54)
     Dikecualikan: (tidak ada)   | ideal: (tidak ada)
-    Penilaian: SESUAI IDEAL   | waktu deteksi: 36 ms
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 39 ms
     Top-10 TANPA K30:
      1. Black Panther (2018)  (6 suara)
      2. It (2017)  (6 suara)
@@ -264,7 +264,7 @@
       - "I hated Saw" -> NEGATIVE (0.86)
       - "Scarface and Misery" -> NEUTRAL (0.64)
     Dikecualikan: Saw   | ideal: Saw, Scarface, Misery
-    Penilaian: BEDA DARI IDEAL   | waktu deteksi: 41 ms
+    Penilaian: BEDA DARI IDEAL   | waktu deteksi: 37 ms
     Top-10 TANPA K30:
      1. The Exorcist (1973)  (4 suara)
      2. Zombieland (2009)  (4 suara)
@@ -296,7 +296,7 @@
     Klausa berjudul dan label model:
       - "another Wonder Woman" -> NEUTRAL (0.57)
     Dikecualikan: (tidak ada)   | ideal: Wonder Woman
-    Penilaian: BEDA DARI IDEAL   | waktu deteksi: 36 ms
+    Penilaian: BEDA DARI IDEAL   | waktu deteksi: 42 ms
     Top-10 TANPA K30:
      1. Justice League (2017)  (11 suara)
      2. Thor: Ragnarok (2017)  (10 suara)
@@ -391,7 +391,7 @@
       - "Get Out was terrible" -> NEGATIVE (0.90)
       - "The Sixth Sense was great" -> POSITIVE (0.98)
     Dikecualikan: Get Out   | ideal: Get Out
-    Penilaian: SESUAI IDEAL   | waktu deteksi: 44 ms
+    Penilaian: SESUAI IDEAL   | waktu deteksi: 54 ms
     Top-10 TANPA K30:
      1. It (2017)  (12 suara)
      2. The Silence of the Lambs (1991)  (7 suara)
@@ -418,6 +418,38 @@
     Masuk : Annabelle 2 (2017)
     Cek: film ditolak masih di Top-10 = tidak; jumlah hasil = 10
 ==============================================================================
+[14] I don't like the Alien (1979) movies
+    Catatan: query tambahan dari pengguna
+    Klausa berjudul dan label model:
+      - "I don't like the Alien (1979) movies" -> NEGATIVE (0.91)
+    Dikecualikan: Alien
+    Penilaian: TANPA PENILAIAN (query tambahan)   | waktu deteksi: 45 ms
+    Top-10 TANPA K30:
+     1. Blade Runner 2049 (2017)  (11 suara)
+     2. Predator (1987)  (9 suara)
+     3. Arrival (2016)  (6 suara)
+     4. Alien (1979)  (6 suara)
+     5. Prometheus (2012)  (5 suara)
+     6. Life (2017)  (4 suara)
+     7. Men in Black (1997)  (4 suara)
+     8. Star Wars (1977)  (4 suara)
+     9. Aliens (1986)  (4 suara)
+    10. Star Wars: Episode VIII – The Last Jedi (2017)  (4 suara)
+    Top-10 DENGAN K30:
+     1. Blade Runner 2049 (2017)  (11 suara)
+     2. Predator (1987)  (9 suara)
+     3. Arrival (2016)  (6 suara)
+     4. Prometheus (2012)  (5 suara)
+     5. Life (2017)  (4 suara)
+     6. Men in Black (1997)  (4 suara)
+     7. Star Wars (1977)  (4 suara)
+     8. Aliens (1986)  (4 suara)
+     9. Star Wars: Episode VIII – The Last Jedi (2017)  (4 suara)
+    10. Ghostbusters (1984)  (4 suara)
+    Keluar: Alien (1979)
+    Masuk : Ghostbusters (1984)
+    Cek: film ditolak masih di Top-10 = tidak; jumlah hasil = 10
+==============================================================================
 RINGKASAN
   [ 1] SESUAI IDEAL                       terdeteksi: Get Out
   [ 2] SESUAI IDEAL                       terdeteksi: Wonder Woman
@@ -432,6 +464,7 @@ RINGKASAN
   [11] SESUAI IDEAL                       terdeteksi: -
   [12] BEDA DARI IDEAL                    terdeteksi: -
   [13] SESUAI IDEAL                       terdeteksi: Get Out
-  Sesuai ideal: 10 | Beda dari ideal: 3 | Tidak dinilai: 0 dari 13 query
+  [14] TANPA PENILAIAN (query tambahan)   terdeteksi: Alien
+  Sesuai ideal: 10 | Beda dari ideal: 3 | Tidak dinilai: 1 dari 14 query
   Film ditolak masih muncul di Top-10 pada 0 query (seharusnya 0).
 PERINGATAN: query ini ILUSTRASI buatan sendiri (bukan sampel acak). Angka di atas bukan ukuran akurasi dan tidak mendukung klaim peningkatan kualitas.

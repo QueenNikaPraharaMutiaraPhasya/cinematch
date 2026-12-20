@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import './App.css'
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000'
@@ -34,6 +34,39 @@ function formatDetail(detail) {
   if (typeof detail === 'string') return detail
   if (Array.isArray(detail)) return detail.map((d) => `${(d.loc ?? []).slice(1).join('.')}: ${d.msg}`).join('; ')
   return ''
+}
+
+const HIDDEN_KEY = 'cinematch.excluded.v1'
+
+// Batasi total movie_id; entri yang tidak muat dibuang dari belakang.
+function capHidden(list) {
+  const kept = []
+  let total = 0
+  for (const h of list) {
+    if (total + h.movie_ids.length > MAX_EXCLUDED_IDS) break
+    kept.push(h)
+    total += h.movie_ids.length
+  }
+  return kept
+}
+
+function loadHidden() {
+  try {
+    const parsed = JSON.parse(window.sessionStorage.getItem(HIDDEN_KEY) ?? '[]')
+    if (!Array.isArray(parsed)) return []
+    const valid = parsed.filter((h) => h && typeof h.title === 'string' && Array.isArray(h.movie_ids) && h.movie_ids.every((id) => typeof id === 'string'))
+    return capHidden(valid)
+  } catch {
+    return [] // storage diblokir atau isinya rusak: mulai dari kosong
+  }
+}
+
+function saveHidden(list) {
+  try {
+    window.sessionStorage.setItem(HIDDEN_KEY, JSON.stringify(capHidden(list)))
+  } catch {
+    /* storage penuh atau diblokir: state tetap jalan di memori */
+  }
 }
 
 async function requestRecommendations({ query, k, n, excludedIds }, signal) {
@@ -177,7 +210,7 @@ export default function App() {
   const [result, setResult] = useState(null)
   const [sentiment, setSentiment] = useState(null)
   const [error, setError] = useState('')
-  const [hidden, setHidden] = useState([]) // K30: [{ title, movie_ids }], hanya untuk sesi ini
+  const [hidden, setHidden] = useState(loadHidden) // K30: [{ title, movie_ids }]; disimpan di sessionStorage (satu tab)
   const [notice, setNotice] = useState('')
   const [slow, setSlow] = useState(false)
   const controllerRef = useRef(null)
@@ -189,6 +222,8 @@ export default function App() {
   const wordCount = query.trim() === '' ? 0 : query.trim().split(/\s+/).length
   const isShortQuery = wordCount > 0 && wordCount < SHORT_QUERY_WORDS
   const loading = phase === 'loading'
+
+  useEffect(() => { saveHidden(hidden) }, [hidden])
 
   async function submit(text) {
     if (!text.trim() || hasSettingsError) return
