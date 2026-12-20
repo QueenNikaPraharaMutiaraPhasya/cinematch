@@ -15,6 +15,11 @@ Prototype aplikasi web rekomendasi film berbasis percakapan. Project ini mengimp
 
 Embedding hanya dipakai untuk mencari percakapan yang mirip. Peringkat film berasal dari voting atas film yang disarankan di percakapan tetangga.
 
+Dua tambahan di atas NB dasar (keduanya aktif di aplikasi, lihat bagian "Preferensi negatif"):
+
+- **K29**: suara dari film yang ditolak pencarinya (`liked = 0`) di percakapan tetangga tidak dihitung.
+- **K30**: film yang ditolak pengguna **di query** disembunyikan selama sesi itu.
+
 ## Data
 
 - **ReDial** (Li dkk., NeurIPS 2018), lisensi **CC BY 4.0**: <https://redialdata.github.io/website/>
@@ -25,6 +30,7 @@ Embedding hanya dipakai untuk mencari percakapan yang mirip. Peringkat film bera
   - Dialog tanpa item saran valid atau berkonteks kosong dibuang.
   - Hasil: **9.566** dialog train (dari 10.006) dan **1.229** dialog test (dari 1.342); 33.246 dan 4.001 pasangan (dialog, item).
 - Rincian pembuangan: `docs/preprocess_report.txt`.
+- `data/` tidak di-upload ke GitHub. Semua berkas di dalamnya dibuat ulang dengan langkah "Menjalankan dari nol".
 
 ## Hasil evaluasi
 
@@ -45,11 +51,41 @@ Catatan membaca hasil:
 - Recall pada validasi lebih tinggi daripada test (26,28 vs 19,35 untuk Recall@20). Dugaan penyebabnya belum diuji; angka test adalah hasil resmi.
 - **Tidak sebanding langsung dengan paper** (definisi item dan konteks, jumlah dialog, dan protokol berbeda). Jangan menyimpulkan hasil ini lebih baik atau lebih buruk dari paper.
 - Detail lengkap (semua nilai k, Hit@1/5, diagnostik): `docs/evaluation_report.txt` dan `docs/evaluation_results.csv`.
-- Waktu respons API diukur di satu komputer (CPU saja): median 24 ms untuk satu query yang diulang 20 kali, termasuk HTTP lokal. Bukan klaim umum (`docs/smoke_test_report.txt`).
+- Waktu respons API diukur di satu komputer (CPU saja): median 24 ms untuk satu query yang diulang 20 kali, termasuk HTTP lokal, **tanpa** analisis sentimen (`docs/smoke_test_report.txt`). Analisis sentimen K30 menambah waktu (lihat di bawah). Bukan klaim umum.
+
+## Preferensi negatif (K29 dan K30)
+
+**Tidak satu pun dari fitur ini diklaim meningkatkan Recall atau akurasi.** Recall@20 tetap sekitar 26,28 (validasi) dan 19,35 (test). Manfaatnya pada perilaku sistem: film yang jelas ditolak pengguna tidak ditampilkan.
+
+### K30: sentimen pada query (per sesi)
+
+CineMatch dapat menyembunyikan film yang Anda tolak dalam query. Contoh: "I hated Get Out but I loved The Sixth Sense, give me something scary". Get Out tidak muncul pada hasil, dan film itu tampil di panel "Film disembunyikan" yang bisa dihapus per film. Efeknya hanya pada sesi Anda; pengguna lain tidak terpengaruh.
+
+Cara kerja:
+
+1. Judul film pada query dicocokkan dengan daftar judul di datastore. Judul ≥ 5 huruf dikenali tanpa peduli huruf besar-kecil; judul 3–4 huruf harus persis; judul ≤ 2 huruf dan judul angka tidak dikenali.
+2. **Aturan judul umum:** 58 judul yang hampir selalu muncul **tanpa tahun** di data train (contoh: "They", "Romance", "Sad Movie") dilewati bila ditulis tanpa tahun; dengan tahun, mis. "They (2002)", tetap dikenali. Daftar ada di `backend/app/generic_titles.txt` (dibuat oleh `scripts/export_generic_titles.py`). Akibatnya "I hated They" tanpa tahun tidak menyembunyikan film itu.
+3. Query dipecah menjadi klausa. Untuk setiap pasangan (klausa, judul), model **ABSA** (`yangheng/deberta-v3-base-absa-v1.1`) menilai sentimen terhadap judul itu. Tahun `(YYYY)` dibuang dari klausa dan target; maksimal 10 pasangan per permintaan.
+4. Hanya label persis `NEGATIVE` yang menyebabkan film disembunyikan.
+5. **Cadangan:** bila ABSA gagal dimuat atau dijalankan, dipakai model Cardiff RoBERTa (`cardiffnlp/twitter-roberta-base-sentiment-latest`, ambang netral 0,70) per klausa. Bila itu juga gagal, rekomendasi tetap diberikan tanpa pengecualian dari query.
+
+Hasil terukur (validasi, bukan klaim akurasi sistem):
+
+- Deteksi film tidak disukai pada proksi gold validasi (label `liked` ReDial, **26 negatif dari 1.373 sebutan**, bukan anotasi manusia), bentuk tanpa tahun yang dipakai aplikasi: F1 0,586 (ABSA) vs 0,346 (Cardiff). Interval ketidakpastian lebar.
+- Pada ranking validasi (1.913 query), film ditolak masih muncul di Top-20 pada 3 kasus dengan ABSA, 5 dengan Cardiff, dan 8 tanpa pengecualian; Recall@20 tidak berubah.
+- Mengganti embedding (`all-mpnet-base-v2`, `bge-base-en-v1.5`) tidak memberi peningkatan Recall yang bermakna di validasi.
+
+Waktu dan memori: permintaan pertama yang memuat judul film menunggu model dimuat (sekitar 21 detik pada satu laptop; pemanasan otomatis berjalan di latar saat server mulai, matikan dengan variabel lingkungan `CINEMATCH_WARMUP_ABSA=0`). ABSA sekitar 153 ms per pasangan (CPU, satu laptop); bobotnya sekitar 738 MB. Penggunaan memori belum diukur.
+
+### K29: saring suara film yang tidak disukai (datastore)
+
+Sistem asli menghitung suara dari semua film saran di percakapan tetangga. K29 tidak menghitung film yang ditolak (`liked = 0`) oleh pencarinya pada percakapan itu (1.947 dari 33.246 suara train). Aktif di aplikasi bila `data/processed/pairs_liked.csv` ada; bila tidak, muncul peringatan dan sistem memakai NB asli. Efek pada Recall tidak terukur (selisih di dalam kesalahan baku). Rincian: `docs/decisions.md` (K29) dan `docs/evaluation_report_liked.txt`.
 
 ## Persyaratan
 
-Diuji di **Windows** dengan Python 3.14.6 dan Node.js v24.19.0. Versi library Python terkunci di `requirements.txt`. Tidak membutuhkan GPU. Vite membutuhkan Node.js 20.19+ atau 22.12+ (panduan resmi Vite). Beberapa paket Python memakai versi yang berhasil dimuat pada Windows dengan Smart App Control aktif; ini tidak menjamin semua komputer menerima binary yang sama.
+Diuji di **Windows** dengan Python 3.14.6 dan Node.js v24.19.0. Versi library Python terkunci di `requirements.txt` (termasuk `sentencepiece` dan `protobuf` untuk ABSA). Tidak membutuhkan GPU. Vite membutuhkan Node.js 20.19+ atau 22.12+. Beberapa paket Python memakai versi yang berhasil dimuat pada Windows dengan Smart App Control aktif; ini tidak menjamin semua komputer menerima binary yang sama.
+
+Ruang disk: model diunduh otomatis saat pertama kali dipakai (embedding MiniLM, Cardiff sekitar 500 MB, ABSA sekitar 738 MB).
 
 ## Menjalankan dari nol
 
@@ -59,6 +95,12 @@ Semua perintah di PowerShell, dari folder proyek (`cinematch`).
 
 ```powershell
 python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+`requirements.txt` sudah memuat `--extra-index-url https://download.pytorch.org/whl/cpu` dan `torch==2.14.1+cpu`. Bila instalasi torch gagal, pasang dulu secara terpisah:
+
+```powershell
 .\.venv\Scripts\python.exe -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.14.1+cpu"
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
@@ -71,74 +113,32 @@ Invoke-WebRequest -Uri "https://github.com/ReDialData/website/raw/data/redial_da
 Expand-Archive -Path data\raw\redial_dataset.zip -DestinationPath data\raw\redial -Force
 ```
 
-**3. Preprocessing dan embedding**
+**3. Preprocessing, embedding, dan label `liked`**
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\preprocess_redial.py
 .\.venv\Scripts\python.exe scripts\build_embeddings.py
+.\.venv\Scripts\python.exe scripts\add_liked.py
 ```
 
-Model embedding diunduh otomatis saat pertama kali dipakai.
+`add_liked.py` membuat `data/processed/pairs_liked.csv` yang dibutuhkan K29. Model embedding diunduh otomatis saat pertama kali dipakai.
 
 **4. Tes**
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -v
+.\.venv\Scripts\python.exe -m pytest backend/tests -q
 ```
 
-Jalankan dari folder proyek (bukan dari `frontend`), karena pengaturan ada di `pytest.ini`. Hasil yang sudah diverifikasi setelah penambahan tes NDCG/MRR: **96 passed**.
+Jalankan dari folder proyek (bukan dari `frontend`), karena pengaturan ada di `pytest.ini`. Hasil terakhir yang diverifikasi (20 Desember 2026): **206 passed**. Tes tidak memuat model ABSA/Cardiff asli (memakai pengganti palsu).
 
 **5. Evaluasi (opsional, butuh beberapa menit)**
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\run_evaluation.py
+.\.venv\Scripts\python.exe scripts\run_evaluation_liked.py
 ```
 
-Hasil baru: `docs/evaluation_report_ranking.txt` dan `docs/evaluation_results_ranking.csv`, termasuk NDCG/MRR sebagai metrik tambahan kelompok. Arsip eksperimen lama `docs/evaluation_report.txt` dan `docs/evaluation_results.csv` tidak ditimpa.
-
-## 2. Untuk README.md
-
-### Varian K29: saring film yang tidak disukai (opsional)
-
-Sistem asli menghitung suara dari semua film saran di percakapan tetangga. Varian K29 tidak menghitung film yang ditolak (`liked = 0`) oleh pencarinya pada percakapan itu (label dari ReDial). Varian ini **tidak meningkatkan Recall secara terukur** (selisih di dalam kesalahan baku); manfaatnya pada perilaku, bukan akurasi. Rincian: `docs/decisions.md` (K29) dan `docs/evaluation_report_liked.txt`.
-
-Cara menjalankan (dari folder `cinematch`, setelah `data/processed/pairs.csv` dan embedding dibuat):
-```powershell
-python scripts/add_liked.py              # membuat data/processed/pairs_liked.csv
-python -m pytest backend/tests/test_liked_filter.py -v
-python scripts/demo_liked_filter.py      # perbandingan kualitatif sebelum/sesudah
-python scripts/run_evaluation_liked.py   # evaluasi validasi dan test
-```
-Catatan: `data/` tidak di-upload ke GitHub (K28), jadi `pairs_liked.csv` dibuat ulang dengan `add_liked.py`.
-
-## BLOK 2: tempel ke README (bagian fitur dan keterbatasan)
-
-### Sentimen pada query (per sesi)
-
-CineMatch dapat menyembunyikan film yang Anda tolak dalam query. Contoh: "I hated Get Out but I loved The Sixth Sense, give me something scary". Get Out tidak muncul pada hasil, dan film itu tampil di daftar "film disembunyikan" yang bisa Anda hapus per film. Efeknya hanya pada sesi Anda; pengguna lain tidak terpengaruh.
-
-Cara kerja singkat: judul film pada query dicocokkan dengan daftar judul di datastore, query dipecah menjadi klausa, lalu model sentimen (RoBERTa, tiga kelas) menilai klausa yang memuat judul. Hanya klausa yang dinilai negatif yang menyebabkan film disembunyikan.
-
-Untuk pengembang frontend: `POST /recommend` menerima `excluded_movie_ids` (opsional, maksimal 200) dan mengembalikan `excluded_movies` (`[{title, movie_ids}]`). Simpan semua `movie_ids` di state sesi dan kirim lagi pada permintaan berikutnya.
-
-**Keterbatasan:** hanya bahasa Inggris; model dilatih dari tweet sehingga sarkasme, negasi, dan kalimat campuran bisa salah; daftar film berkoma hanya mengenai film pertama; judul sangat pendek (misalnya "It") tidak dikenali; ketidaksukaan genre tidak ditangani; permintaan pertama yang memuat judul film lebih lambat karena model dimuat. Fitur ini dinilai secara kualitatif pada 13 query contoh dan **tidak diklaim meningkatkan akurasi**.
-
-(Catatan: K29, penyaringan suara `liked=0` di datastore, juga aktif di aplikasi; efeknya pada Recall tidak terukur. Lihat K29.)
-
-## BLOK 2: tempel ke README (bagian fitur dan keterbatasan)
-
-### Sentimen pada query (per sesi)
-
-CineMatch dapat menyembunyikan film yang Anda tolak dalam query. Contoh: "I hated Get Out but I loved The Sixth Sense, give me something scary". Get Out tidak muncul pada hasil, dan film itu tampil di daftar "film disembunyikan" yang bisa Anda hapus per film. Efeknya hanya pada sesi Anda; pengguna lain tidak terpengaruh.
-
-Cara kerja singkat: judul film pada query dicocokkan dengan daftar judul di datastore, query dipecah menjadi klausa, lalu model sentimen (RoBERTa, tiga kelas) menilai klausa yang memuat judul. Hanya klausa yang dinilai negatif yang menyebabkan film disembunyikan.
-
-Untuk pengembang frontend: `POST /recommend` menerima `excluded_movie_ids` (opsional, maksimal 200) dan mengembalikan `excluded_movies` (`[{title, movie_ids}]`). Simpan semua `movie_ids` di state sesi dan kirim lagi pada permintaan berikutnya.
-
-**Keterbatasan:** hanya bahasa Inggris; model dilatih dari tweet sehingga sarkasme, negasi, dan kalimat campuran bisa salah; daftar film berkoma hanya mengenai film pertama; judul sangat pendek (misalnya "It") tidak dikenali; ketidaksukaan genre tidak ditangani; permintaan pertama yang memuat judul film lebih lambat karena model dimuat. Fitur ini dinilai secara kualitatif pada 13 query contoh dan **tidak diklaim meningkatkan akurasi**.
-
-(Catatan: K29, penyaringan suara `liked=0` di datastore, juga aktif di aplikasi; efeknya pada Recall tidak terukur. Lihat K29.)
-
+Hasil baru: `docs/evaluation_report_ranking.txt`, `docs/evaluation_results_ranking.csv` (termasuk NDCG/MRR sebagai metrik tambahan kelompok), dan `docs/evaluation_report_liked.txt` untuk K29. Arsip lama `docs/evaluation_report.txt` dan `docs/evaluation_results.csv` tidak ditimpa.
 
 **6. Menjalankan aplikasi** (dua jendela PowerShell)
 
@@ -148,7 +148,7 @@ Jendela 1, backend (folder proyek):
 .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --port 8000
 ```
 
-Tunggu pesan `Application startup complete.`. Cek di <http://127.0.0.1:8000/health> atau dokumentasi API di <http://127.0.0.1:8000/docs>.
+Tunggu pesan `Application startup complete.`. Cek di <http://127.0.0.1:8000/health> atau dokumentasi API di <http://127.0.0.1:8000/docs>. Bila log memuat peringatan "ABSA gagal", K30 memakai Cardiff sebagai cadangan.
 
 Jendela 2, frontend:
 
@@ -176,8 +176,13 @@ Buka <http://localhost:5173> (harus persis alamat ini; backend hanya mengizinkan
 | `k` | 90 | 1 sampai 200 |
 | `n` | 10 | 1 sampai 50 |
 | `show_neighbors` | 10 | 0 sampai 50 |
+| `excluded_movie_ids` | `[]` | maksimal 200 ID |
 
 Query kosong menghasilkan HTTP 200 dengan `status: "empty_query"`. Masukan di luar batas ditolak dengan HTTP 422.
+
+Respons memuat `excluded_movies` (`[{title, movie_ids}]`): gabungan daftar yang dikirim klien dan film yang baru terdeteksi ditolak pada query ini. Backend **tidak menyimpan state**; klien harus mengirim ulang `movie_ids` itu pada permintaan berikutnya. Frontend menyimpannya di `sessionStorage` (kunci `cinematch.excluded.v1`, maksimal 200 ID), sehingga bertahan saat halaman di-refresh dalam tab yang sama dan hilang saat tab ditutup atau tombol "Mulai sesi baru" ditekan.
+
+`POST /sentiment` (`{"text": "..."}`) mengembalikan label sentimen keseluruhan (model Cardiff). Hanya untuk badge tampilan; tidak memengaruhi ranking.
 
 ## Struktur folder
 
@@ -185,20 +190,27 @@ Query kosong menghasilkan HTTP 200 dengan `status: "empty_query"`. Masukan di lu
 cinematch/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py              # API FastAPI
-│   │   ├── schemas.py           # bentuk permintaan/balasan
+│   │   ├── main.py                  # API FastAPI
+│   │   ├── schemas.py               # bentuk permintaan/balasan
+│   │   ├── generic_titles.txt       # daftar judul umum (K30)
 │   │   └── services/
-│   │       ├── nb.py            # retrieval + voting (inti NB)
-│   │       ├── recommender.py   # pembungkus query teks
-│   │       └── evaluation.py    # Recall@K, baseline, pembagian validasi
-│   └── tests/                   # test_nb, test_recommender, test_evaluation, test_api
+│   │       ├── nb.py                # retrieval + voting (inti NB)
+│   │       ├── recommender.py       # pembungkus query teks, K29 aktif di sini
+│   │       ├── evaluation.py        # Recall@K, baseline, pembagian validasi
+│   │       ├── liked_filter.py      # K29: saring suara liked=0
+│   │       ├── dislike_metric.py    # metrik film ditolak muncul di hasil
+│   │       ├── sentiment.py         # Cardiff (badge dan cadangan K30)
+│   │       ├── absa.py              # ABSA DeBERTa (jalur utama K30)
+│   │       └── query_sentiment.py   # K30: cocokkan judul, klausa, pengecualian
+│   └── tests/                       # test_nb, test_recommender, test_evaluation, test_api,
+│                                    # test_api_excluded, test_absa, test_query_sentiment*, dll.
 ├── data/
-│   ├── raw/redial/              # data mentah (tidak diubah)
-│   ├── processed/               # pairs.csv, conversations.csv
-│   └── embeddings/              # train_emb.npy, test_emb.npy
-├── docs/                        # decisions.md, evaluation_protocol.md, laporan-laporan
-├── frontend/                    # React + Vite
-├── scripts/                     # preprocessing, embedding, evaluasi, demo, smoke test
+│   ├── raw/redial/                  # data mentah (tidak diubah)
+│   ├── processed/                   # pairs.csv, pairs_liked.csv, conversations.csv
+│   └── embeddings/                  # train_emb.npy, test_emb.npy
+├── docs/                            # decisions.md, evaluation_protocol.md, laporan-laporan
+├── frontend/                        # React + Vite
+├── scripts/                         # preprocessing, embedding, evaluasi, analisis K30, demo, smoke test
 ├── pytest.ini
 ├── requirements.txt
 └── README.md
@@ -208,6 +220,8 @@ cinematch/
 
 - **Hanya bahasa Inggris** (data dan model berbahasa Inggris). Pada uji manual, query bahasa Indonesia menghasilkan rekomendasi yang tidak masuk akal.
 - Sistem hanya mencocokkan **kemiripan teks lalu menghitung suara**, sehingga tidak memahami syarat seperti negasi ("tanpa banyak kekerasan").
+- **K30 tidak sempurna:** opini lawan bicara, kalimat umum, sarkasme atau slang bernada pujian, dan penolakan di giliran lain bisa terlewat atau keliru; hanya film yang ada di data yang dikenali; judul sangat pendek (mis. "It") tidak dikenali; ketidaksukaan genre ("I hate horror") tidak ditangani. Aturan judul umum bisa melewatkan penolakan yang sah bila judul ditulis tanpa tahun. Evaluasinya memakai proksi gold dengan hanya 26 negatif dan bukan anotasi manusia, serta **tidak diklaim meningkatkan akurasi**.
+- ABSA butuh sekitar 738 MB bobot dan menambah waktu respons; memori belum diukur.
 - **`top_similarity` bukan ukuran keyakinan.** Query "hi" mendapat 1,000 karena ada konteks train berisi sapaan saja. Belum ada ambang keyakinan di MVP.
 - Pada query yang tidak bermakna, film yang sama (misalnya Black Panther atau It) sering muncul teratas. Ini pengamatan pada sebelas query, dugaan penyebabnya belum diuji.
 - Evaluasi hanya memakai **1.229 dari 1.342** dialog test, satu pembagian validasi dengan satu seed, dan datastore tuning (80%) lebih kecil daripada datastore akhir.
@@ -216,7 +230,7 @@ cinematch/
 
 ## Dokumentasi lain
 
-- `docs/decisions.md`: seluruh keputusan (K1 sampai K27), hasil tiap tahap, dan pengamatan.
+- `docs/decisions.md`: seluruh keputusan (K1 sampai K30), hasil tiap tahap, dan pengamatan.
 - `docs/evaluation_protocol.md`: protokol evaluasi.
 - `docs/*_report.txt` dan `docs/*_output.txt`: keluaran skrip.
 
@@ -225,3 +239,4 @@ cinematch/
 - Zhouhang Xie, Junda Wu, Hyunsik Jeon, Zhankui He, Harald Steck, Rahul Jha, Dawen Liang, Nathan Kallus, Julian McAuley. 2024. *Neighborhood-Based Collaborative Filtering for Conversational Recommendation.* RecSys '24. <https://doi.org/10.1145/3640457.3688191>
 - Raymond Li, Samira Ebrahimi Kahou, Hannes Schulz, Vincent Michalski, Laurent Charlin, Chris Pal. 2018. *Towards Deep Conversational Recommendations.* NeurIPS 31. Dataset ReDial, lisensi CC BY 4.0.
 - Model embedding: `sentence-transformers/all-MiniLM-L6-v2`.
+- Model sentimen: `cardiffnlp/twitter-roberta-base-sentiment-latest` (Cardiff NLP) dan `yangheng/deberta-v3-base-absa-v1.1` (ABSA).
