@@ -3,12 +3,12 @@
 Jalankan dari folder proyek (cinematch):  python -m uvicorn backend.app.main:app --port 8000"""
 
 import logging
+import os
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from backend.app.schemas import SentimentRequest, SentimentResponse
-from backend.app.services import sentiment
 
 from .schemas import (
     ExcludedMovieOut,
@@ -16,9 +16,12 @@ from .schemas import (
     RecommendationOut,
     RecommendRequest,
     RecommendResponse,
+    SentimentRequest,
+    SentimentResponse,
     SupporterOut,
 )
-from .services.query_sentiment import detect_disliked, flagged_ids, group_excluded
+from .services import absa, sentiment
+from .services.query_sentiment import detect_with_fallback, flagged_ids, group_excluded
 from .services.recommender import MODEL_NAME, Recommender
 
 logger = logging.getLogger("cinematch")
@@ -26,10 +29,22 @@ logger = logging.getLogger("cinematch")
 MAX_SUPPORTERS = 5  # pendukung teratas yang ditampilkan per rekomendasi
 
 
+def _warmup_absa() -> None:
+    """Muat model ABSA di latar belakang supaya /recommend pertama tidak menunggu ~20 detik.
+    Gagal muat hanya dicatat; /recommend tetap jatuh ke Cardiff (lihat detect_with_fallback)."""
+    try:
+        absa.warmup()
+    except Exception:
+        logger.warning("ABSA warmup gagal; K30 memakai Cardiff per klausa", exc_info=True)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Model dan datastore dimuat sekali saat server menyala
     app.state.recommender = Recommender()
+    # Set CINEMATCH_WARMUP_ABSA=0 untuk mematikan (mis. di tes yang memakai lifespan).
+    if os.getenv("CINEMATCH_WARMUP_ABSA", "1") != "0":
+        threading.Thread(target=_warmup_absa, name="absa-warmup", daemon=True).start()
     yield
 
 
@@ -64,12 +79,9 @@ def recommend_endpoint(body: RecommendRequest, request: Request):
     rec = request.app.state.recommender
 
     # K30 (per sesi): film yang ditolak di query ini digabung dengan daftar kiriman klien.
+    # ABSA (judul sebagai aspek) dipakai lebih dulu; bila gagal, jatuh ke Cardiff per klausa.
     # Kegagalan analisis sentimen tidak boleh merusak rekomendasi: dicatat, lalu dilewati.
-    try:
-        flagged = detect_disliked(body.query, rec.title_index, sentiment.analyze_many)
-    except Exception:
-        logger.warning("K30: analisis sentimen query gagal; pengecualian dari query dilewati", exc_info=True)
-        flagged = []
+    flagged = detect_with_fallback(body.query, rec.title_index, absa.analyze_pairs, sentiment.analyze_many)
     excluded_ids = list(dict.fromkeys([*body.excluded_movie_ids, *flagged_ids(flagged)]))
 
     try:
@@ -116,6 +128,8 @@ def recommend_endpoint(body: RecommendRequest, request: Request):
         recommendations=recommendations,
         excluded_movies=[ExcludedMovieOut(**g) for g in group_excluded(excluded_ids, rec.title_index)],
     )
+
+
 @app.post("/sentiment", response_model=SentimentResponse)
 def analyze_sentiment(req: SentimentRequest):
     return sentiment.analyze(req.text)

@@ -1,6 +1,6 @@
 # backend/tests/test_api_excluded.py
 """Tes API K30 (per sesi): /recommend dengan film yang dikecualikan.
-Data, model embedding, dan analyzer sentimen di sini SINTETIS/PALSU (ilustrasi); tidak ada model yang dimuat.
+Data, model embedding, dan analyzer sentimen (ABSA dan Cardiff) di sini SINTETIS/PALSU (ilustrasi); tidak ada model yang dimuat.
 Aplikasi dipakai tanpa lifespan (TestClient tanpa 'with'), recommender dipasang manual."""
 
 import numpy as np
@@ -48,6 +48,11 @@ class FakeAnalyzer:
 def client(monkeypatch):
     analyzer = FakeAnalyzer()
     monkeypatch.setattr(main.sentiment, "analyze_many", analyzer)
+    # Jalur utama K30 sekarang ABSA. Di tes, ABSA diganti pengganti palsu yang meminjam penganalisis
+    # Cardiff palsu di atas (dicari saat dipanggil, jadi tes yang mengganti analyze_many tetap berlaku).
+    monkeypatch.setattr(
+        main.absa, "analyze_pairs", lambda pairs: main.sentiment.analyze_many([clause for clause, _ in pairs])
+    )
     main.app.state.recommender = Recommender(data=_data(), model=FakeModel())
     c = TestClient(main.app)
     c.analyzer = analyzer
@@ -150,6 +155,62 @@ def test_analyzer_gagal_daftar_klien_tetap_berlaku(client, monkeypatch):
 def test_batas_daftar_klien_200(client):
     r = client.post("/recommend", json={"query": "x", "excluded_movie_ids": [str(i) for i in range(201)]})
     assert r.status_code == 422
+
+
+# --- jalur ABSA dan cadangan Cardiff ---
+
+def test_absa_dipakai_sebagai_jalur_utama(client, monkeypatch):
+    seen, cardiff_calls = [], []
+
+    def fake_pairs(pairs):
+        seen.append(list(pairs))
+        return [{"label": "NEGATIVE", "score": 0.9} if "hate" in c.lower() else {"label": "NEUTRAL", "score": 0.5} for c, _ in pairs]
+
+    def cardiff_spy(texts):
+        cardiff_calls.append(list(texts))
+        return [{"label": "NEUTRAL", "score": 0.5} for _ in texts]
+
+    monkeypatch.setattr(main.absa, "analyze_pairs", fake_pairs)
+    monkeypatch.setattr(main.sentiment, "analyze_many", cardiff_spy)
+    data = _post(client, query="I hate Film Satu (2000)")
+    assert seen == [[("I hate Film Satu", "Film Satu")]]    # tahun dibuang dari klausa dan target
+    assert cardiff_calls == []                                # Cardiff tidak dipanggil saat ABSA tersedia
+    assert _ids(data) == ["2", "3"]
+
+
+def test_absa_menilai_per_judul_dalam_klausa_yang_sama(client, monkeypatch):
+    def per_target(pairs):
+        out = []
+        for clause, target in pairs:
+            low = clause.lower()
+            neg = "hate" in low and low.find(target.lower()) > low.find("hate")
+            out.append({"label": "NEGATIVE" if neg else "NEUTRAL", "score": 0.9})
+        return out
+
+    monkeypatch.setattr(main.absa, "analyze_pairs", per_target)
+    data = _post(client, query="I love Film Satu and hate Film Dua")
+    assert _ids(data) == ["1", "3"]          # hanya Film Dua yang ditolak
+    assert [m["title"] for m in data["excluded_movies"]] == ["Film Dua"]
+
+
+def test_absa_gagal_jatuh_ke_cardiff(client, monkeypatch):
+    def absa_boom(pairs):
+        raise RuntimeError("ABSA tidak tersedia")
+
+    monkeypatch.setattr(main.absa, "analyze_pairs", absa_boom)
+    data = _post(client, query="I hate Film Satu")
+    assert _ids(data) == ["2", "3"]          # Cardiff palsu menolak Film Satu
+    assert len(client.analyzer.calls) == 1
+
+
+def test_absa_dan_cardiff_gagal_rekomendasi_tetap_jalan(client, monkeypatch):
+    def boom(_):
+        raise RuntimeError("gagal")
+
+    monkeypatch.setattr(main.absa, "analyze_pairs", boom)
+    monkeypatch.setattr(main.sentiment, "analyze_many", boom)
+    data = _post(client, query="I hate Film Satu", excluded_movie_ids=["2"])
+    assert _ids(data) == ["1", "3"]          # hanya daftar klien yang berlaku
 
 
 # --- group_excluded (fungsi murni) ---

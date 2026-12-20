@@ -26,13 +26,47 @@ function formatDetail(detail) {
   return ''
 }
 
-async function requestRecommendations({ query, k, n }, signal) {
+const EXCLUDED_KEY = 'cinematch.excluded.v1'
+const MAX_EXCLUDED_IDS = 200 // sama dengan batas backend
+
+// Batasi total movie_id; entri yang tidak muat dibuang dari belakang.
+function capExcluded(list) {
+  const kept = []
+  let total = 0
+  for (const m of list) {
+    if (total + m.movie_ids.length > MAX_EXCLUDED_IDS) break
+    kept.push(m)
+    total += m.movie_ids.length
+  }
+  return kept
+}
+
+function loadExcluded() {
+  try {
+    const parsed = JSON.parse(window.sessionStorage.getItem(EXCLUDED_KEY) ?? '[]')
+    if (!Array.isArray(parsed)) return []
+    const valid = parsed.filter((m) => m && typeof m.title === 'string' && Array.isArray(m.movie_ids) && m.movie_ids.every((id) => typeof id === 'string'))
+    return capExcluded(valid)
+  } catch {
+    return [] // storage diblokir atau isinya rusak: mulai dari kosong
+  }
+}
+
+function saveExcluded(list) {
+  try {
+    window.sessionStorage.setItem(EXCLUDED_KEY, JSON.stringify(capExcluded(list)))
+  } catch {
+    /* storage penuh atau diblokir: state tetap jalan di memori */
+  }
+}
+
+async function requestRecommendations({ query, k, n, excludedIds }, signal) {
   let response
   try {
     response = await fetch(`${API_URL}/recommend`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, k, n, show_neighbors: 10 }),
+      body: JSON.stringify({ query, k, n, show_neighbors: 10, excluded_movie_ids: excludedIds }),
       signal,
     })
   } catch (err) {
@@ -101,7 +135,7 @@ function SentimentBadge({ sentiment }) {
   )
 }
 
-function Results({ result, sentiment }) {
+function Results({ result, sentiment, excluded, loading, onRemoveExcluded, onClearExcluded }) {
   const { recommendations, neighbors, k, top_similarity: topSimilarity } = result
   if (recommendations.length === 0) return <p className="status">Tidak ada rekomendasi yang dapat dihitung untuk query ini.</p>
   const maxVotes = Math.max(...recommendations.map((r) => r.votes))
@@ -112,6 +146,13 @@ function Results({ result, sentiment }) {
         <div className="section-heading compact"><span className="eyebrow">// OUTPUT GENERATED</span><h2>Your movie matches<span className="accent">.</span></h2><p>Top-{recommendations.length} rekomendasi berdasarkan percakapan serupa.</p></div>
         <p className="meta">Query: “{result.query}”. Dihitung dari {k} percakapan terdekat.{topSimilarity != null && <> Kemiripan teks tetangga terdekat: <strong>{topSimilarity.toFixed(3)}</strong> (bukan ukuran keyakinan sistem).</>}</p>
         <SentimentBadge sentiment={sentiment} />
+        {excluded.length > 0 && (
+          <p className="meta">
+            <strong>Film disembunyikan di sesi ini:</strong>{' '}
+            {excluded.map((m) => <button key={m.title} type="button" className="chip" disabled={loading} title="Tampilkan lagi" onClick={() => onRemoveExcluded(m.title)}>{m.title} ✕</button>)}{' '}
+            <button type="button" className="link-button" disabled={loading} onClick={onClearExcluded}>tampilkan semua lagi</button>
+          </p>
+        )}
         <ol className="cards">
           {recommendations.map((r) => (
             <li key={r.movie_id} className="movie-card">
@@ -142,8 +183,10 @@ export default function App() {
   const [phase, setPhase] = useState('idle')
   const [result, setResult] = useState(null)
   const [sentiment, setSentiment] = useState(null)
+  const [excluded, setExcluded] = useState(loadExcluded)
   const [error, setError] = useState('')
   const controllerRef = useRef(null)
+  const lastQueryRef = useRef('')
   const kError = validateInt(kText, 1, 200)
   const nError = validateInt(nText, 1, 50)
   const hasSettingsError = Boolean(kError || nError)
@@ -152,17 +195,22 @@ export default function App() {
   const isShortQuery = wordCount > 0 && wordCount < SHORT_QUERY_WORDS
   const loading = phase === 'loading'
 
-  async function submit(text) {
+  useEffect(() => { saveExcluded(excluded) }, [excluded])
+
+  async function submit(text, excludedList = excluded) {
     if (!text.trim() || hasSettingsError) return
+    lastQueryRef.current = text
     controllerRef.current?.abort()
     const controller = new AbortController()
     controllerRef.current = controller
     setPhase('loading'); setError(''); setSentiment(null)
     requestSentiment(text, controller.signal).then(setSentiment).catch(() => {})
     try {
-      const data = await requestRecommendations({ query: text, k: Number.parseInt(kText, 10), n: Number.parseInt(nText, 10) }, controller.signal)
-      const sentiment = await requestSentiment(text, controller.signal)
-      setResult(data); setSentiment(sentiment); setPhase('done')
+      const excludedIds = excludedList.flatMap((m) => m.movie_ids).slice(0, MAX_EXCLUDED_IDS)
+      const data = await requestRecommendations({ query: text, k: Number.parseInt(kText, 10), n: Number.parseInt(nText, 10), excludedIds }, controller.signal)
+      // Backend mengembalikan gabungan daftar kiriman klien dan film yang baru terdeteksi ditolak.
+      setExcluded(data.excluded_movies ?? [])
+      setResult(data); setPhase('done')
       window.setTimeout(() => document.getElementById('results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
     } catch (err) {
       if (err.name === 'AbortError') return
@@ -171,6 +219,15 @@ export default function App() {
   }
   function handleSubmit(event) { event.preventDefault(); submit(query) }
   function handleExample(text) { setQuery(text); submit(text) }
+  function removeExcluded(title) {
+    const next = excluded.filter((m) => m.title !== title)
+    setExcluded(next)
+    submit(lastQueryRef.current, next)
+  }
+  function clearExcluded() {
+    setExcluded([])
+    submit(lastQueryRef.current, [])
+  }
   function resetSettings() { setKText(String(DEFAULT_K)); setNText(String(DEFAULT_N)) }
 
   return (
@@ -210,14 +267,14 @@ export default function App() {
             {loading && <p className="status"><span className="spinner"/> SCANNING NEIGHBORHOOD DATABASE...</p>}
             {phase === 'error' && <div className="alert" role="alert"><strong>! SYSTEM ERROR</strong><br/>{error}</div>}
             {phase === 'done' && result.status === 'empty_query' && <p className="status">{result.message}</p>}
-            {phase === 'done' && result.status === 'ok' && <Results result={result} sentiment={sentiment}/>}
+            {phase === 'done' && result.status === 'ok' && <Results result={result} sentiment={sentiment} excluded={excluded} loading={loading} onRemoveExcluded={removeExcluded} onClearExcluded={clearExcluded}/>}
           </div>
         </section>
 
         <section className="method-section section-block"><div className="section-heading"><span className="eyebrow">// UNDER THE HOOD</span><h2>Powered by <span className="accent">NBCRS.</span></h2><p>A lightweight conversational recommendation prototype.</p></div><div className="method-grid"><article><span>01 / RETRIEVAL</span><h3>Semantic similarity</h3><p>Query direpresentasikan sebagai sentence embedding, lalu dibandingkan dengan konteks percakapan ReDial.</p></article><article><span>02 / NEIGHBORHOOD</span><h3>Top-K neighbors</h3><p>Sistem mengambil sejumlah percakapan dengan kemiripan tertinggi sebagai tetangga terdekat.</p></article><article><span>03 / VOTING</span><h3>Community picks</h3><p>Film diberi skor berdasarkan jumlah kemunculannya dalam percakapan tetangga, lalu diurutkan menjadi Top-N.</p></article></div></section>
       </main>
 
-      <footer className="app-footer"><a className="footer-brand" href="#home">CINE<span className="accent">MATCH</span></a><p>CONVERSATIONAL MOVIE RECOMMENDATION SYSTEM · NBCRS PROTOTYPE</p><details><summary>ABOUT & LIMITATIONS</summary><p>Prototype ini hanya menerima query bahasa Inggris. Sistem mencocokkan kemiripan teks lalu menghitung suara, sehingga belum memahami konteks negasi secara penuh. Hasil bukan jaminan kecocokan film.</p></details><span className="copyright">© 2026 CINEMATCH / GROUP 8</span></footer>
+      <footer className="app-footer"><a className="footer-brand" href="#home">CINE<span className="accent">MATCH</span></a><p>CONVERSATIONAL MOVIE RECOMMENDATION SYSTEM · NBCRS PROTOTYPE</p><details><summary>ABOUT & LIMITATIONS</summary><p>Prototype ini hanya menerima query bahasa Inggris. Sistem mencocokkan kemiripan teks lalu menghitung suara, sehingga belum memahami konteks negasi secara penuh. Film yang kamu nyatakan tidak disukai di query disembunyikan selama sesi ini saja, dan bisa ditampilkan lagi lewat tombol di atas hasil. Hasil bukan jaminan kecocokan film.</p></details><span className="copyright">© 2026 CINEMATCH / GROUP 8</span></footer>
     </div>
   )
 }

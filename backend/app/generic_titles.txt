@@ -1,0 +1,60 @@
+# Judul umum: dilewati K30 bila ditulis tanpa tahun. Dibuat oleh scripts/export_generic_titles.py
+# Aturan: bare>=3, bare_share>=0.7 di data train; veto: ['the hobbit', 'the lord of the rings']
+Amy
+Ben
+Black
+Dance
+Date Movie
+Date Night
+Detective
+Dinosaur
+Eddie
+Enough
+Fighting
+Friends
+Fun
+Gangster
+Ghost
+Giant
+Girls
+Good Kids
+Help!
+Holiday
+Holidays
+House
+Jack
+Jane
+Keanu
+Kids
+King
+Love Story
+Magic
+Monster
+Morgan
+Murder
+Paul
+Release
+Robbery
+Robots
+Romance
+Sad Movie
+Scary Movie
+Something New
+Super
+Superhero Movie
+Switch
+The Actors
+The Comedy
+The Edge
+The End
+The Family
+The One
+The Others
+The Rock
+They
+Time
+Vacation
+Vampire
+Waiting
+Wanted
+War

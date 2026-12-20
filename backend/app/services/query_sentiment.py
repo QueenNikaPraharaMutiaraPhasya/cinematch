@@ -18,16 +18,27 @@ Aturan (keputusan pengguna, 11 Des 2026):
 
 Pemanggil sentimen disuntikkan lewat parameter `analyzer` supaya modul ini bisa dites
 tanpa memuat model.
+
+Varian ABSA (`detect_disliked_aspect`): sentimen dinilai per pasangan (klausa, judul), jadi satu
+klausa dengan dua judul tidak lagi menyeret kedua-duanya. Tahun "(YYYY)" dihapus dari klausa dan
+target agar bentuk keduanya konsisten (uji ketahanan: bentuk ini F1 0,586 pada gold validasi).
 """
 
+import logging
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
+
+logger = logging.getLogger("cinematch")
 
 _YEAR_RE = re.compile(r"\s*\(\d{4}\)\s*$")
+_YEAR_AFTER_RE = re.compile(r"^\s*\((\d{4})\)")
+_YEAR_ANY_RE = re.compile(r"\s*\(\d{4}\)")  # tahun di mana pun dalam teks, untuk ABSA
 _SPLIT_RE = re.compile(r"[.!?;,]+|\b(?:but|however|although|though|while|yet)\b", re.IGNORECASE)
 
 MIN_CASE_INSENSITIVE = 5   # >= 5 huruf: huruf besar-kecil diabaikan
 MIN_CASE_SENSITIVE = 3     # 3-4 huruf: harus persis; <= 2 huruf: tidak dikenali
+MAX_ASPECT_PAIRS = 10      # batas pasangan (klausa, judul) per query untuk ABSA (~150 ms per pasangan)
 
 
 def normalize_text(text: str) -> str:
@@ -52,7 +63,9 @@ def _compile(keys, flags=0):
     if not keys:
         return None
     parts = [re.escape(k) for k in sorted(keys, key=len, reverse=True)]
-    return re.compile(r"(?<!\w)(?:" + "|".join(parts) + r")(?!\w)", flags)
+    # Lookahead membuat kecocokan bertumpang tindih tetap terlihat, misalnya
+    # "Alien" di dalam "The Alien"; find_titles akan memilih kandidat yang tepat.
+    return re.compile(r"(?=(?<!\w)(" + "|".join(parts) + r")(?!\w))", flags)
 
 
 @dataclass
@@ -62,19 +75,41 @@ class TitleIndex:
     ci_regex: re.Pattern | None = None
     cs_regex: re.Pattern | None = None
     names: dict = field(default_factory=dict)  # movie_id -> judul bersih untuk tampilan (semua film)
+    years: dict = field(default_factory=dict)  # movie_id -> tahun, untuk menyelesaikan benturan judul ber-tahun
+    generic: frozenset = frozenset()           # judul (huruf kecil) yang dilewati bila ditulis TANPA tahun
 
 
-def build_title_index(items) -> TitleIndex:
-    """items = NBData.items: per percakapan, list[(movie_id, movie_title)]."""
+GENERIC_TITLES_PATH = Path(__file__).resolve().parents[1] / "generic_titles.txt"
+
+
+def load_generic_titles(path=None) -> frozenset:
+    """Baca daftar judul umum (satu judul per baris, baris '#' = komentar), huruf kecil.
+    Berkas tidak ada atau tidak terbaca -> daftar kosong (perilaku lama)."""
+    try:
+        text = Path(path or GENERIC_TITLES_PATH).read_text(encoding="utf-8-sig")
+    except OSError:
+        return frozenset()
+    return frozenset(
+        line.strip().lower() for line in text.splitlines() if line.strip() and not line.startswith("#")
+    )
+
+
+def build_title_index(items, generic=None) -> TitleIndex:
+    """items = NBData.items: per percakapan, list[(movie_id, movie_title)].
+    generic = himpunan judul umum (huruf kecil); None = baca dari generic_titles.txt."""
     titles = {}
     for conv in items:
         for movie_id, title in conv:
             titles[str(movie_id)] = title
 
     index = TitleIndex()
+    index.generic = load_generic_titles() if generic is None else frozenset(g.lower() for g in generic)
     for movie_id, title in titles.items():
         name = clean_title(title)
         index.names[movie_id] = name or normalize_text(title)
+        year_match = _YEAR_RE.search(title or "")
+        if year_match:
+            index.years[movie_id] = year_match.group(0).strip()[1:-1]
         if not _usable(name):
             continue
         if len(name) >= MIN_CASE_INSENSITIVE:
@@ -96,21 +131,55 @@ def find_titles(text: str, index: TitleIndex) -> list:
     found = []
     if index.ci_regex is not None:
         for m in index.ci_regex.finditer(text):
-            entry = index.ci.get(m.group(0).lower())
+            matched = m.group(1)
+            entry = index.ci.get(matched.lower())
             if entry is not None:
-                found.append((m.start(), m.end(), entry))
+                found.append((m.start(1), m.end(1), entry))
     if index.cs_regex is not None:
         for m in index.cs_regex.finditer(text):
-            entry = index.cs.get(m.group(0))
+            matched = m.group(1)
+            entry = index.cs.get(matched)
             if entry is not None:
-                found.append((m.start(), m.end(), entry))
+                found.append((m.start(1), m.end(1), entry))
+
+    if index.generic:
+        # Judul umum ("They", "Sad Movie") hanya dihitung bila ditulis dengan tahun "(YYYY)".
+        found = [
+            f for f in found
+            if f[2]["name"].lower() not in index.generic or _YEAR_AFTER_RE.match(text[f[1]:])
+        ]
 
     found.sort(key=lambda f: (f[0], -(f[1] - f[0])))
-    kept, last_end = [], -1
-    for start, end, entry in found:
-        if start >= last_end:
-            kept.append((start, end, entry))
-            last_end = end
+    kept = []
+    i = 0
+    while i < len(found):
+        # Kumpulkan kecocokan yang saling tumpang tindih, misalnya "The Alien"
+        # dan "Alien" pada teks "the Alien (1979)".
+        group = [found[i]]
+        group_end = found[i][1]
+        j = i + 1
+        while j < len(found) and found[j][0] < group_end:
+            group.append(found[j])
+            group_end = max(group_end, found[j][1])
+            j += 1
+
+        # Jika query menyebut tahun tepat setelah judul, dahulukan judul yang
+        # memiliki movie_id dengan tahun itu. Tanpa kecocokan tahun, pertahankan
+        # aturan lama: kecocokan yang lebih panjang menang.
+        by_year = []
+        for start, end, entry in group:
+            year_match = _YEAR_AFTER_RE.match(text[end:])
+            if not year_match:
+                continue
+            year = year_match.group(1)
+            matching_ids = [mid for mid in entry["ids"] if index.years.get(mid) == year]
+            if matching_ids:
+                resolved = dict(entry)
+                resolved["ids"] = matching_ids
+                by_year.append((start, end, resolved))
+
+        kept.append(max(by_year or group, key=lambda f: f[1] - f[0]))
+        i = j
     return kept
 
 
@@ -124,9 +193,13 @@ def split_clauses(text: str, protected_spans) -> list:
     ]
     bounds, pos = [], 0
     for a, b in cuts:
-        bounds.append((pos, a))
+        # Batas zero-width (misalnya sebelum query yang diawali "I hate")
+        # tidak boleh membuat klausa kosong.
+        if a > pos:
+            bounds.append((pos, a))
         pos = b
-    bounds.append((pos, len(text)))
+    if pos < len(text) or not bounds:
+        bounds.append((pos, len(text)))
     return bounds
 
 
@@ -177,6 +250,78 @@ def detect_disliked(query, index: TitleIndex, analyzer) -> list:
                 score=float(res.get("score", 0.0)),
             ))
     return flagged
+
+
+def _strip_years(text: str) -> str:
+    """Hapus semua tahun '(YYYY)' lalu rapikan spasi."""
+    return " ".join(_YEAR_ANY_RE.sub("", text or "").split())
+
+
+def detect_disliked_aspect(query, index: TitleIndex, pair_analyzer, max_pairs: int = MAX_ASPECT_PAIRS) -> list:
+    """Seperti detect_disliked, tetapi sentimen dinilai PER JUDUL (aspek) di dalam klausa.
+
+    pair_analyzer: fungsi list[(klausa, target)] -> list[dict] dengan kunci "label" dan "score"
+    (di aplikasi: absa.analyze_pairs). Klausa dikirim tanpa tahun "(YYYY)"; target adalah potongan
+    teks yang cocok di query (tanpa tahun), sehingga bentuk keduanya konsisten.
+    Paling banyak `max_pairs` pasangan dinilai (yang paling awal); sisanya dilewati dan dicatat.
+    Bila tidak ada judul, pair_analyzer tidak dipanggil sama sekali."""
+    if not isinstance(query, str) or not query.strip():
+        return []
+    text = normalize_text(query)
+    matches = find_titles(text, index)
+    if not matches:
+        return []
+
+    clauses = split_clauses(text, [(s, e) for s, e, _ in matches])
+    pairs = []   # (klausa bersih, target, entry)
+    for c_start, c_end in clauses:
+        clause = None
+        for s, e, entry in matches:
+            if c_start <= s < c_end:
+                if clause is None:
+                    clause = _strip_years(text[c_start:c_end])
+                pairs.append((clause, _strip_years(text[s:e]), entry))
+
+    if len(pairs) > max_pairs:
+        logger.warning("K30: %d pasangan (klausa, judul); hanya %d pertama yang dinilai", len(pairs), max_pairs)
+        pairs = pairs[:max_pairs]
+
+    results = pair_analyzer([(clause, target) for clause, target, _ in pairs])
+    if len(results) != len(pairs):
+        raise ValueError("pair_analyzer mengembalikan jumlah hasil yang tidak sama dengan jumlah pasangan")
+
+    flagged, seen = [], set()
+    for (clause, _target, entry), res in zip(pairs, results):
+        if res.get("label") != "NEGATIVE":
+            continue
+        if entry["name"] in seen:
+            continue
+        seen.add(entry["name"])
+        flagged.append(FlaggedTitle(
+            title=entry["name"],
+            movie_ids=sorted(entry["ids"]),
+            clause=clause,
+            score=float(res.get("score", 0.0)),
+        ))
+    return flagged
+
+
+def detect_with_fallback(query, index: TitleIndex, pair_analyzer, clause_analyzer) -> list:
+    """K30 utama untuk aplikasi: ABSA per judul lebih dulu; bila gagal (dependensi hilang, model
+    tidak bisa dimuat, dll.), jatuh ke Cardiff per klausa; bila itu juga gagal, tidak ada pengecualian
+    dari teks query. Kegagalan hanya dicatat; rekomendasi tidak boleh rusak. Tidak melempar Exception.
+
+    pair_analyzer: list[(klausa, target)] -> list[dict]   (di aplikasi: absa.analyze_pairs)
+    clause_analyzer: list[str] -> list[dict]              (di aplikasi: sentiment.analyze_many)"""
+    try:
+        return detect_disliked_aspect(query, index, pair_analyzer)
+    except Exception:
+        logger.warning("K30: ABSA gagal; memakai Cardiff per klausa", exc_info=True)
+    try:
+        return detect_disliked(query, index, clause_analyzer)
+    except Exception:
+        logger.warning("K30: analisis sentimen query gagal; pengecualian dari query dilewati", exc_info=True)
+        return []
 
 
 def flagged_ids(flagged) -> list:
