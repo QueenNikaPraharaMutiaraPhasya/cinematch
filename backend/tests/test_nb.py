@@ -188,3 +188,56 @@ def test_real_self_query_finds_identical_embedding_first():
         nb = find_neighbors(d.emb[row], d, k=1)[0]
         assert nb.similarity == pytest.approx(1.0, abs=1e-4)
         assert np.allclose(d.emb[nb.row], d.emb[row])
+
+
+def test_priority_neighbors_didahulukan(data):
+    # Baris 3 mendukung film yang disukai, meskipun similarity-nya paling rendah.
+    nbs = find_neighbors(
+        QUERY,
+        data,
+        k=3,
+        prioritize_rows={3},
+    )
+
+    assert [nb.row for nb in nbs] == [3, 0, 1]
+
+
+def test_priority_neighbors_tidak_duplikat(data):
+    nbs = find_neighbors(
+        QUERY,
+        data,
+        k=3,
+        prioritize_rows={0, 1},
+    )
+
+    rows = [nb.row for nb in nbs]
+
+    assert rows == [0, 1, 2]
+    assert len(rows) == len(set(rows))
+
+
+def test_excluded_neighbors_tetap_dibuang(data):
+    nbs = find_neighbors(
+        QUERY,
+        data,
+        k=4,
+        exclude_rows={0, 1},
+        prioritize_rows={0, 3},
+    )
+
+    assert [nb.row for nb in nbs] == [3, 2]
+
+
+def test_recommend_priority_neighbors_masuk_voting(data):
+    nbs, recs = recommend(
+        QUERY,
+        data,
+        k=3,
+        n=10,
+        prioritize_rows={3},
+    )
+
+    assert [nb.row for nb in nbs] == [3, 0, 1]
+
+    # Film dari percakapan prioritas tetap mendapat suara nyata.
+    assert "m5" in [r.movie_id for r in recs]

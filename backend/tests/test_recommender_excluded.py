@@ -58,37 +58,49 @@ def test_identik_dengan_fungsi_recommend_asli():
     _, direct = recommend(r.encode("q"), r.data, k=3, n=10)
     assert _ids(r.recommend_text("q", k=3, n=10)) == [x.movie_id for x in direct]
 
-
 def test_film_dikecualikan_hilang():
     res = _rec().recommend_text("q", k=3, n=10, excluded_movie_ids=["1"])
-    assert _ids(res) == ["2", "3"]
+    assert _ids(res) == ["9"]
+    assert [nb.conversation_id for nb in res.neighbors] == ["c3"]
 
 
 def test_hasil_tetap_penuh_n_setelah_pengecualian():
-    # n=2: tanpa pengecualian ["1","2"]; "1" dikecualikan -> ["2","3"], tetap 2 film
     res = _rec().recommend_text("q", k=3, n=2, excluded_movie_ids=["1"])
-    assert _ids(res) == ["2", "3"]
+    assert _ids(res) == ["9"]
+    assert len(res.recommendations) == 1
+    assert res.k == 1
 
 
 def test_beberapa_film_dikecualikan():
     res = _rec().recommend_text("q", k=3, n=10, excluded_movie_ids=["1", "3"])
-    assert _ids(res) == ["2"]
+    assert _ids(res) == ["9"]
+    assert [nb.conversation_id for nb in res.neighbors] == ["c3"]
 
 
 def test_id_tidak_dikenal_diabaikan():
     res = _rec().recommend_text("q", k=3, n=10, excluded_movie_ids=["999", "2"])
-    assert _ids(res) == ["1", "3"]
-
+    assert _ids(res) == ["1", "9"]
+    assert [nb.conversation_id for nb in res.neighbors] == ["c2", "c3"]
 
 def test_id_ganda_tidak_masalah():
     res = _rec().recommend_text("q", k=3, n=10, excluded_movie_ids=["1", "1", "1"])
-    assert _ids(res) == ["2", "3"]
-
+    assert _ids(res) == ["9"]
+    assert [nb.conversation_id for nb in res.neighbors] == ["c3"]
 
 def test_semua_dikecualikan_hasil_kosong_tanpa_error():
-    res = _rec().recommend_text("q", k=3, n=10, excluded_movie_ids=["1", "2", "3"])
-    assert res.status == "ok"
+    res = _rec().recommend_text(
+        "q",
+        k=3,
+        n=10,
+        excluded_movie_ids=["1", "2", "3", "9"],
+    )
+
+    assert res.status == "no_valid_neighbors"
+    assert res.k == 0
+    assert res.neighbors == []
     assert res.recommendations == []
+    assert res.top_similarity is None
+
 
 
 def test_query_kosong_tetap_empty_query():
@@ -96,11 +108,25 @@ def test_query_kosong_tetap_empty_query():
     assert res.status == "empty_query"
 
 
-def test_tetangga_tidak_berubah_oleh_pengecualian():
+
+def test_tetangga_berubah_oleh_pengecualian():
     r = _rec()
-    a = [nb.conversation_id for nb in r.recommend_text("q", k=3, n=10).neighbors]
-    b = [nb.conversation_id for nb in r.recommend_text("q", k=3, n=10, excluded_movie_ids=["1"]).neighbors]
-    assert a == b == ["c0", "c1", "c2"]
+
+    a = [
+        nb.conversation_id
+        for nb in r.recommend_text("q", k=3, n=10).neighbors
+    ]
+
+    b = [
+        nb.conversation_id
+        for nb in r.recommend_text(
+            "q", k=3, n=10, excluded_movie_ids=["1"]
+        ).neighbors
+    ]
+
+    assert a == ["c0", "c1", "c2"]
+    assert b == ["c3"]
+
 
 
 def test_title_index_dibangun_malas_dari_data_aktif():

@@ -1138,3 +1138,40 @@ input:focus {
   flex-wrap: wrap;
   text-align: center;
 }
+
+/* Manual movie preferences */
+
+.movie-preferences {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.preference-button {
+  padding: 7px 12px;
+  border: 1px solid var(--border-color, #444);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.preference-button:hover {
+  border-color: var(--accent, #e5a34b);
+  color: var(--accent, #e5a34b);
+}
+
+.preference-button.selected {
+  border-color: var(--accent, #e5a34b);
+  background: rgba(229, 163, 75, 0.12);
+  color: var(--accent, #e5a34b);
+}
+
+.preference-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

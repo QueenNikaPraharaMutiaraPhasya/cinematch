@@ -38,6 +38,25 @@ class Recommendation:
     supporters: list = field(default_factory=list)  # list[(conversation_id, similarity)]
     score: float = 0.0                              # jumlah bobot w_i; skema "uniform": sama dengan votes
 
+def build_movie_rows_index(data):
+    """Memetakan setiap movie_id ke kumpulan indeks baris percakapan pendukung."""
+    movie_rows = {}
+
+    for row, items in enumerate(data.items):
+        for movie_id, _ in items:
+            movie_rows.setdefault(movie_id, set()).add(row)
+
+    return movie_rows
+
+
+def rows_supporting_movies(excluded_movie_ids, movie_rows_index):
+    """Menggabungkan seluruh baris percakapan yang mendukung film yang dikecualikan."""
+    excluded_rows = set()
+
+    for movie_id in excluded_movie_ids or []:
+        excluded_rows.update(movie_rows_index.get(str(movie_id), set()))
+
+    return excluded_rows
 
 def load_data(split="train", processed_dir="data/processed", emb_dir="data/embeddings"):
     """Memuat embedding, konteks, dan item untuk satu split. Memeriksa kesejajaran baris."""
@@ -72,20 +91,85 @@ def load_data(split="train", processed_dir="data/processed", emb_dir="data/embed
     )
 
 
-def find_neighbors(query_emb, data, k):
-    """Top-k percakapan dengan cosine similarity tertinggi (seri: baris lebih awal dulu)."""
+
+def find_neighbors(
+    query_emb,
+    data,
+    k,
+    exclude_rows=None,
+    prioritize_rows=None,
+):
+    """Top-k percakapan berdasarkan cosine similarity.
+
+    prioritize_rows:
+        Percakapan pendukung film Like yang diprioritaskan masuk
+        ke kumpulan tetangga.
+
+    exclude_rows:
+        Percakapan pendukung film Don't Like yang harus dibuang.
+
+    Tetangga prioritas tetap diurutkan berdasarkan similarity.
+    Sisa kuota diisi tetangga biasa berdasarkan similarity.
+    """
     if k < 1:
         raise ValueError("k harus >= 1")
+
     q = np.asarray(query_emb, dtype=np.float32)
+
     if q.shape != (data.emb.shape[1],):
-        raise ValueError(f"Bentuk query {q.shape} tidak cocok dengan dim embedding {data.emb.shape[1]}")
+        raise ValueError(
+            f"Bentuk query {q.shape} tidak cocok dengan "
+            f"dim embedding {data.emb.shape[1]}"
+        )
+
     norm = np.linalg.norm(q)
+
     if norm == 0:
         raise ValueError("Embedding query nol")
-    q = q / norm
 
-    sims = data.emb @ q  # = cosine similarity, karena embedding data bernorma 1
-    order = np.lexsort((np.arange(len(sims)), -sims))[:k]
+    q = q / norm
+    sims = data.emb @ q
+
+    valid_rows = np.arange(len(sims))
+
+    if exclude_rows:
+        excluded = {int(row) for row in exclude_rows}
+        valid_rows = valid_rows[
+            ~np.isin(valid_rows, list(excluded))
+        ]
+
+    # Percakapan yang mendukung film Like.
+    priority_set = {
+        int(row)
+        for row in (prioritize_rows or [])
+        if int(row) in set(valid_rows.tolist())
+    }
+
+    # Urutkan tetangga prioritas berdasarkan similarity.
+    priority_order = np.array(
+        sorted(
+            priority_set,
+            key=lambda row: (-float(sims[row]), row),
+        ),
+        dtype=int,
+    )
+
+    # Tetangga biasa tidak boleh menduplikasi tetangga prioritas.
+    remaining_rows = valid_rows[
+        ~np.isin(valid_rows, priority_order)
+    ]
+
+    remaining_order = remaining_rows[
+        np.lexsort(
+            (remaining_rows, -sims[remaining_rows])
+        )
+    ]
+
+    # Gabungkan dan batasi sesuai kuota k.
+    selected_rows = np.concatenate(
+        [priority_order, remaining_order]
+    )[:k]
+
     return [
         Neighbor(
             row=int(i),
@@ -94,7 +178,7 @@ def find_neighbors(query_emb, data, k):
             context=data.contexts[i],
             item_titles=[t for _, t in data.items[i]],
         )
-        for i in order
+        for i in selected_rows
     ]
 
 
@@ -144,8 +228,25 @@ def vote(neighbors, data, scheme="uniform", param=1.0):
     )
 
 
-def recommend(query_emb, data, k=10, n=10, scheme="uniform", param=1.0):
-    """Mengembalikan (daftar tetangga, Top-N rekomendasi)."""
-    neighbors = find_neighbors(query_emb, data, k)
+def recommend(
+    query_emb,
+    data,
+    k=10,
+    n=10,
+    scheme="uniform",
+    param=1.0,
+    exclude_rows=None,
+    prioritize_rows=None,
+):
+    """Mengembalikan tetangga valid dan Top-N rekomendasi."""
+    neighbors = find_neighbors(
+        query_emb,
+        data,
+        k,
+        exclude_rows=exclude_rows,
+        prioritize_rows=prioritize_rows,
+    )
+
     ranked = vote(neighbors, data, scheme, param)
+
     return neighbors, ranked[:n]
