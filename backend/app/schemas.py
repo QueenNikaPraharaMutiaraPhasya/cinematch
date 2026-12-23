@@ -86,6 +86,10 @@ class RecommendResponse(BaseModel):
         default_factory=list
     )
 
+    detected_liked_movies: list[ExcludedMovieOut] = Field(
+        default_factory=list
+    )
+
     automatic_preferences: list[AutomaticPreference] = Field(
         default_factory=list
     )

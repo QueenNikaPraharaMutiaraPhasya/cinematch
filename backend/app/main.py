@@ -24,11 +24,10 @@ from .schemas import (
 )
 from .services import absa, sentiment
 from .services.query_sentiment import (
-    detect_with_fallback,
-    flagged_ids,
     group_excluded,
     expand_movie_ids,
 )
+from .services.preferences import detect_preferences, merge_preferences
 from .services.recommender import MODEL_NAME, Recommender
 
 logger = logging.getLogger("cinematch")
@@ -100,9 +99,8 @@ def health(request: Request):
 def recommend_endpoint(body: RecommendRequest, request: Request):
     rec = request.app.state.recommender
 
-    # 1. Deteksi sentimen negatif otomatis dari query.
-    # ABSA menjadi jalur utama, Cardiff menjadi fallback.
-    flagged = detect_with_fallback(
+    # 1. Deteksi preferensi dari query (ABSA, cadangan Cardiff).
+    detected = detect_preferences(
         body.query,
         rec.title_index,
         absa.analyze_pairs,
@@ -123,17 +121,28 @@ def recommend_endpoint(body: RecommendRequest, request: Request):
         )
     )
 
-    # 4. Simpan hasil deteksi negatif otomatis secara terpisah.
-    detected_disliked_ids = expand_movie_ids(
-        flagged_ids(flagged),
+    # 4. Preferensi otomatis: riwayat sesi + deteksi terbaru.
+    detected_disliked_ids, detected_liked_ids = [], []
+    for pref in detected:
+        target = (
+            detected_disliked_ids
+            if pref["sentiment"] == "NEGATIVE"
+            else detected_liked_ids
+        )
+        target.extend(pref["movie_ids"])
+
+    automatic = merge_preferences(
+        [p.model_dump() for p in body.automatic_preferences],
+        detected,
         rec.title_index,
+        manual_ids={*manual_liked_ids, *manual_disliked_ids},
     )
 
-    # 5. Gabungkan manual Don't Like dan deteksi otomatis.
+    # 5. Gabungkan manual Don't Like dan preferensi otomatis.
     combined_excluded_ids = list(
         dict.fromkeys([
             *manual_disliked_ids,
-            *detected_disliked_ids,
+            *(mid for p in automatic for mid in p["movie_ids"]),
         ])
     )
 
@@ -226,6 +235,14 @@ def recommend_endpoint(body: RecommendRequest, request: Request):
                 rec.title_index,
             )
         ],
+        detected_liked_movies=[
+            ExcludedMovieOut(**g)
+            for g in group_excluded(
+                detected_liked_ids,
+                rec.title_index,
+            )
+        ],
+        automatic_preferences=automatic,
     )
 
 
