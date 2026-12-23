@@ -1,14 +1,22 @@
 # backend/tests/test_query_sentiment.py
 """Tes K30 (sentimen sisi query, per sesi). Data judul dan analyzer di sini SINTETIS (ilustrasi):
 analyzer palsu menilai NEGATIVE bila klausa memuat 'hate', POSITIVE bila memuat 'love'."""
-
+from dataclasses import dataclass
+import pytest
 from backend.app.services.query_sentiment import (
     build_title_index,
     clean_title,
     detect_disliked,
     flagged_ids,
     split_clauses,
+    expand_movie_ids,
 )
+
+# TODO Tahap 4: impor ini belum dipakai tes mana pun dan fungsinya belum ada.
+# from backend.app.services.query_sentiment import (
+#     detect_preferences_aspect,
+#     detect_preferences_with_fallback,
+# )
 
 ITEMS = [
     [("1", "Inception (2010)"), ("2", "Interstellar (2014)")],
@@ -126,6 +134,50 @@ def test_semua_id_judul_sama_ikut_dikecualikan():
     assert flagged_ids(res) == ["12", "13"]
 
 
+def test_expand_movie_ids_satu_id_memperluas_semua_id_judul_sama():
+    idx = _index()
+
+    result = expand_movie_ids(["12"], idx)
+
+    assert sorted(result) == ["12", "13"]
+
+
+def test_expand_movie_ids_id_kedua_juga_memperluas_semua_id():
+    idx = _index()
+
+    result = expand_movie_ids(["13"], idx)
+
+    assert sorted(result) == ["12", "13"]
+
+
+def test_expand_movie_ids_tidak_menghasilkan_duplikasi():
+    idx = _index()
+
+    result = expand_movie_ids(["12", "13", "12"], idx)
+
+    assert len(result) == len(set(result))
+    assert sorted(result) == ["12", "13"]
+
+
+def test_expand_movie_ids_id_tidak_dikenal_tetap_dipertahankan():
+    idx = _index()
+
+    result = expand_movie_ids(["999"], idx)
+
+    assert result == ["999"]
+
+
+def test_expand_movie_ids_judul_pendek_menggunakan_pencocokan_persis():
+    idx = _index()
+
+    # Thor memiliki dua ID, sedangkan Panther adalah judul berbeda.
+    result = expand_movie_ids(["3"], idx)
+
+    assert sorted(result) == ["3", "4"]
+    assert "15" not in result
+
+
+
 def test_tanpa_judul_analyzer_tidak_dipanggil():
     a = FakeAnalyzer()
     assert detect_disliked("I hate scary movies", _index(), a) == []
@@ -176,3 +228,7 @@ def test_split_clauses_menghormati_judul():
     bounds = split_clauses(text, [(start, end)])
     assert len(bounds) == 2
     assert "Hail, Caesar!" in text[bounds[0][0]:bounds[0][1]]
+
+
+
+

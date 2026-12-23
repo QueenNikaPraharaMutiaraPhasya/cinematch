@@ -344,3 +344,47 @@ def group_excluded(movie_ids, index: TitleIndex) -> list:
         title = index.names.get(movie_id) or f"id {movie_id}"
         groups.setdefault(title, []).append(movie_id)
     return [{"title": t, "movie_ids": sorted(ids)} for t, ids in groups.items()]
+
+
+def _group_map(index: TitleIndex) -> dict:
+    """movie_id -> daftar semua movie_id sekelompok (judul bersih sama). Dibangun sekali per indeks.
+    Kelompok mengikuti tabel deteksi (ci/cs); id yang tidak ada di tabel (judul tak layak dikenali,
+    misalnya 2 huruf) dikelompokkan menurut judul bersih yang persis sama."""
+    cached = getattr(index, "_group_cache", None)
+    if cached is not None:
+        return cached
+    groups = {}
+    for table in (index.ci, index.cs):
+        for entry in table.values():
+            members = sorted(entry["ids"])
+            for movie_id in entry["ids"]:
+                groups[movie_id] = members
+    by_name = {}
+    for movie_id, name in index.names.items():
+        if movie_id not in groups and name:
+            by_name.setdefault(name, []).append(movie_id)
+    for members in by_name.values():
+        members.sort()
+        for movie_id in members:
+            groups[movie_id] = members
+    index._group_cache = groups
+    return groups
+
+
+def expand_movie_ids(movie_ids, index: TitleIndex) -> list:
+    """Perluas tiap movie_id ke SEMUA movie_id berjudul bersih yang sama (misalnya remake, atau judul
+    dengan dan tanpa tahun), agar Like/Don't Like manual berlaku untuk seluruh kelompok judul.
+
+    - Hasil tanpa duplikat; urutan: id masukan dulu, lalu anggota kelompoknya yang terurut.
+    - movie_id yang tidak dikenal indeks dipertahankan apa adanya.
+    - Judul berbeda tidak ikut (misalnya "Panther" tidak ikut saat memperluas "Black Panther").
+    - None atau daftar kosong menghasilkan daftar kosong."""
+    groups = _group_map(index)
+    out, seen = [], set()
+    for raw in movie_ids or []:
+        movie_id = str(raw)
+        for member in (movie_id, *groups.get(movie_id, ())):
+            if member not in seen:
+                seen.add(member)
+                out.append(member)
+    return out

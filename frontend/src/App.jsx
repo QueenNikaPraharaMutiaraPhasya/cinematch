@@ -36,57 +36,157 @@ function formatDetail(detail) {
   return ''
 }
 
-const HIDDEN_KEY = 'cinematch.excluded.v1'
+const PREFERENCE_KEY = 'cinematch.preferences.v1'
 
-// Batasi total movie_id; entri yang tidak muat dibuang dari belakang.
-function capHidden(list) {
+function capPreferenceGroups(groups) {
   const kept = []
   let total = 0
-  for (const h of list) {
-    if (total + h.movie_ids.length > MAX_EXCLUDED_IDS) break
-    kept.push(h)
-    total += h.movie_ids.length
+
+  for (const group of groups) {
+    const ids = [...new Set(group.movie_ids)]
+    const remaining = MAX_EXCLUDED_IDS - total
+
+    if (remaining <= 0) break
+
+    const selected = ids.slice(0, remaining)
+    if (selected.length === 0) continue
+
+    kept.push({ title: group.title, movie_ids: selected })
+    total += selected.length
   }
+
   return kept
 }
 
-function loadHidden() {
+function capAutomatic(groups) {
+  return capPreferenceGroups(groups).map((group) => ({
+    ...group,
+    sentiment: 'NEGATIVE',
+  }))
+}
+
+function loadPreferences() {
   try {
-    const parsed = JSON.parse(window.sessionStorage.getItem(HIDDEN_KEY) ?? '[]')
-    if (!Array.isArray(parsed)) return []
-    const valid = parsed.filter((h) => h && typeof h.title === 'string' && Array.isArray(h.movie_ids) && h.movie_ids.every((id) => typeof id === 'string'))
-    return capHidden(valid)
+    const parsed = JSON.parse(
+      window.sessionStorage.getItem(PREFERENCE_KEY) ?? '{}'
+    )
+
+    if (!parsed || typeof parsed !== 'object') {
+      return { disliked: [], liked: [], automatic: [] }
+    }
+
+    const valid = (items) => {
+      if (!Array.isArray(items)) return []
+      return items.filter(
+        (item) =>
+          item &&
+          typeof item.title === 'string' &&
+          Array.isArray(item.movie_ids) &&
+          item.movie_ids.every((id) => typeof id === 'string')
+      )
+    }
+
+    return {
+      disliked: capPreferenceGroups(valid(parsed.disliked)),
+      liked: capPreferenceGroups(valid(parsed.liked)),
+      automatic: capAutomatic(valid(parsed.automatic)),
+    }
   } catch {
-    return [] // storage diblokir atau isinya rusak: mulai dari kosong
+    return { disliked: [], liked: [], automatic: [] }
   }
 }
 
-function saveHidden(list) {
+function savePreferences(preferences) {
   try {
-    window.sessionStorage.setItem(HIDDEN_KEY, JSON.stringify(capHidden(list)))
+    window.sessionStorage.setItem(
+      PREFERENCE_KEY,
+      JSON.stringify({
+        disliked: capPreferenceGroups(preferences.disliked),
+        liked: capPreferenceGroups(preferences.liked),
+        automatic: capAutomatic(preferences.automatic),
+      })
+    )
   } catch {
-    /* storage penuh atau diblokir: state tetap jalan di memori */
+    // State tetap berjalan meskipun sessionStorage tidak tersedia.
   }
 }
 
-async function requestRecommendations({ query, k, n, excludedIds }, signal) {
+function getPreferenceIds(groups) {
+  return [
+    ...new Set(groups.flatMap((group) => group.movie_ids)),
+  ].slice(0, MAX_EXCLUDED_IDS)
+}
+
+function updatePreferenceGroups(groups, movie, add) {
+  const rawIds = Array.isArray(movie.movie_ids) ? movie.movie_ids : [movie.movie_id]
+  const ids = new Set(rawIds.filter((id) => id != null).map(String))
+  if (ids.size === 0 || !movie.title) return groups
+
+  const remaining = groups
+    .map((group) => ({
+      ...group,
+      movie_ids: group.movie_ids.filter((id) => !ids.has(id)),
+    }))
+    .filter((group) => group.movie_ids.length > 0)
+
+  if (!add) return remaining
+
+  return capPreferenceGroups([
+    ...remaining,
+    {
+      title: movie.title,
+      movie_ids: [...ids],
+    },
+  ])
+}
+
+
+
+async function requestRecommendations(
+  { query, k, n, excludedIds, likedIds, automatic },
+  signal
+) {
   let response
+
   try {
     response = await fetch(`${API_URL}/recommend`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, k, n, show_neighbors: 10, excluded_movie_ids: excludedIds }),
+      body: JSON.stringify({
+        query,
+        k,
+        n,
+        show_neighbors: 10,
+        excluded_movie_ids: excludedIds,
+        liked_movie_ids: likedIds,
+        automatic_preferences: automatic,
+      }),
       signal,
     })
   } catch (err) {
     if (err.name === 'AbortError') throw err
-    throw new Error(`Tidak dapat terhubung ke backend (${API_URL}). Pastikan server FastAPI sedang berjalan.`)
+
+    throw new Error(
+      `Tidak dapat terhubung ke backend (${API_URL}). Pastikan server FastAPI sedang berjalan.`
+    )
   }
+
   if (!response.ok) {
     let detail = ''
-    try { detail = formatDetail((await response.json()).detail) } catch { /* non-JSON response */ }
-    throw new Error(`Server menolak permintaan (HTTP ${response.status})${detail ? `: ${detail}` : ''}`)
+
+    try {
+      detail = formatDetail((await response.json()).detail)
+    } catch {
+      // Non-JSON response.
+    }
+
+    throw new Error(
+      `Server menolak permintaan (HTTP ${response.status})${
+        detail ? `: ${detail}` : ''
+      }`
+    )
   }
+
   return response.json()
 }
 
@@ -99,6 +199,80 @@ async function requestSentiment(text, signal) {
   })
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   return response.json()
+}
+
+const plainTitle = (title) => title.replace(/\s*\(\d{4}\)\s*$/, '')
+
+const hiddenGroups = (prefs) => [...prefs.disliked, ...prefs.automatic]
+
+const overlaps = (movie, groups) => {
+  const ids = new Set(groups.flatMap((group) => group.movie_ids))
+  return movie.movie_ids.some((id) => ids.has(id))
+}
+
+function mentions(text, title) {
+  const name = plainTitle(title)
+  if (name.length < 3) return false
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?<!\\w)${escaped}(?!\\w)`, name.length >= 5 ? 'i' : '').test(text)
+}
+
+// Apa yang berubah pada daftar film tersembunyi, dan apa yang perlu ditawarkan.
+function buildNotice(before, after, data, text, isNewQuery, pending) {
+  const old = hiddenGroups(before)
+  const now = hiddenGroups(after)
+  const shown = old
+    .filter((movie) => !overlaps(movie, now))
+    .map((movie) => ({
+      ...movie,
+      rank: data.recommendations.find(
+        (r) => movie.movie_ids.includes(r.movie_id) || plainTitle(r.title) === plainTitle(movie.title)
+      )?.rank,
+    }))
+  const hidden = now.filter((movie) => !overlaps(movie, old))
+  const offers = now.filter(
+    (movie) =>
+      overlaps(movie, pending) ||
+      (isNewQuery &&
+        mentions(text, movie.title) &&
+        !overlaps(movie, data.detected_disliked_movies ?? []))
+  )
+  return shown.length || hidden.length || offers.length ? { shown, hidden, offers } : null
+}
+
+function PreferenceNotice({ notice, onShow, onKeep }) {
+  if (!notice || !(notice.shown.length || notice.hidden.length || notice.offers.length)) return null
+  return (
+    <section className="hidden-panel" role="status" aria-label="Perubahan preferensi">
+      <span className="eyebrow">// PREFERENCE UPDATE</span>
+      {notice.shown.map((movie) => (
+        <p key={`shown-${movie.title}`} className="meta">
+          <strong>{plainTitle(movie.title)}</strong> tidak disembunyikan lagi.{' '}
+          {movie.rank
+            ? `Ada di rekomendasi peringkat ${movie.rank}.`
+            : 'Belum masuk daftar teratas untuk query ini, karena peringkat ditentukan oleh suara percakapan serupa.'}
+        </p>
+      ))}
+      {notice.hidden.map((movie) => (
+        <p key={`hidden-${movie.title}`} className="meta">
+          <strong>{plainTitle(movie.title)}</strong> sekarang disembunyikan selama sesi ini.
+        </p>
+      ))}
+      {notice.offers.length > 0 && (
+        <ul className="hidden-list">
+          {notice.offers.map((movie) => (
+            <li key={`offer-${movie.title}`}>
+              <span className="hidden-title">
+                Kamu menyebut {plainTitle(movie.title)}, yang masih disembunyikan. Tampilkan lagi?
+              </span>
+              <button type="button" className="hidden-remove" onClick={() => onShow(movie)}>YA, TAMPILKAN</button>
+              <button type="button" className="hidden-remove" onClick={() => onKeep(movie)}>TIDAK</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
 }
 
 function HowItWorks() {
@@ -144,34 +318,105 @@ function SentimentBadge({ sentiment }) {
   )
 }
 
-function HiddenPanel({ hidden, notice, onRestore }) {
-  if (hidden.length === 0 && !notice) return null
+
+function PreferencePanel({
+  disliked,
+  liked,
+  detected,
+  onReset,
+  onLikeDetected,
+}) {
+  if (
+    disliked.length === 0 &&
+    liked.length === 0 &&
+    detected.length === 0
+  ) {
+    return null
+  }
+
   return (
-    <section className="hidden-panel" aria-label="Film disembunyikan">
-      <span className="eyebrow">// HIDDEN IN THIS SESSION</span>
-      {hidden.length > 0 && (
+    <section className="hidden-panel" aria-label="Preferensi film">
+      <span className="eyebrow">// SESSION PREFERENCES</span>
+
+      {disliked.length > 0 && (
         <>
-          <h3>Film disembunyikan ({hidden.length})</h3>
-          <p className="meta">Kamu menulis bahwa film ini tidak disukai, jadi tidak ditampilkan selama sesi ini. Deteksi bisa keliru; hapus film dari daftar jika perlu.</p>
+          <h3>Don't Like ({disliked.length})</h3>
+          <p className="meta">
+            Film ini dikecualikan berdasarkan pilihan manualmu.
+          </p>
           <ul className="hidden-list">
-            {hidden.map((h) => (
-              <li key={h.title}>
-                <span className="hidden-title">{h.title}</span>
-                <button type="button" className="hidden-remove" onClick={() => onRestore(h.title)} aria-label={`Hapus ${h.title} dari daftar film disembunyikan`}>HAPUS ✕</button>
+            {disliked.map((movie) => (
+              <li key={movie.title}>
+                <span className="hidden-title">{movie.title}</span>
+                <button
+                  type="button"
+                  className="hidden-remove"
+                  onClick={() => onReset(movie)}
+                >
+                  RESET
+                </button>
               </li>
             ))}
           </ul>
         </>
       )}
-      {notice && <p className="field-hint" role="status">{notice}</p>}
+
+      {liked.length > 0 && (
+        <>
+          <h3>Like ({liked.length})</h3>
+          <p className="meta">
+            Film ini mendapat prioritas Like manual.
+          </p>
+          <ul className="hidden-list">
+            {liked.map((movie) => (
+              <li key={movie.title}>
+                <span className="hidden-title">{movie.title}</span>
+                <button
+                  type="button"
+                  className="hidden-remove"
+                  onClick={() => onReset(movie)}
+                >
+                  RESET
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {detected.length > 0 && (
+        <>
+          <h3>Deteksi negatif otomatis ({detected.length})</h3>
+          <p className="meta">
+            Terdeteksi tidak disukai dari tulisanmu dan diingat selama sesi ini.
+            Jika deteksi keliru, pilih Like untuk mengizinkan film ini kembali.
+          </p>
+          <ul className="hidden-list">
+            {detected.map((movie) => (
+              <li key={movie.title}>
+                <span className="hidden-title">{movie.title}</span>
+                <button
+                  type="button"
+                  className="hidden-remove"
+                  onClick={() => onLikeDetected(movie)}
+                >
+                  LIKE
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   )
 }
 
-function Results({ result, sentiment }) {
+
+function Results({ result, sentiment, preferences, onPreferenceChange }) {
   const { recommendations, neighbors, k, top_similarity: topSimilarity } = result
-  if (recommendations.length === 0) return <p className="status">Tidak ada rekomendasi yang dapat dihitung untuk query ini.</p>
-  const maxVotes = Math.max(...recommendations.map((r) => r.votes))
+  const maxVotes = recommendations.length
+    ? Math.max(...recommendations.map((r) => r.votes))
+    : 1
   const topTitles = new Set(recommendations.map((r) => r.title))
   return (
     <div className="results" id="results">
@@ -179,12 +424,51 @@ function Results({ result, sentiment }) {
         <div className="section-heading compact"><span className="eyebrow">// OUTPUT GENERATED</span><h2>Your movie matches<span className="accent">.</span></h2><p>Top-{recommendations.length} rekomendasi berdasarkan percakapan serupa.</p></div>
         <p className="meta">Query: “{result.query}”. Dihitung dari {k} percakapan terdekat.{topSimilarity != null && <> Kemiripan teks tetangga terdekat: <strong>{topSimilarity.toFixed(3)}</strong> (bukan ukuran keyakinan sistem).</>}</p>
         <SentimentBadge sentiment={sentiment} />
+        {recommendations.length === 0 ? (
+          <p className="status">Belum ada film yang memperoleh suara untuk ditampilkan. Percakapan serupa tetap ditampilkan di bawah agar proses retrieval dapat diperiksa.</p>
+        ) : (
         <ol className="cards">
           {recommendations.map((r) => (
             <li key={r.movie_id} className="movie-card">
               <div className="rank">{String(r.rank).padStart(2, '0')}</div>
               <div className="card-body">
-                <div className="card-head"><h3>{r.title}</h3><span className="votes-badge">{r.votes} VOTES</span></div>
+              <div className="card-head">
+                    <h3>{r.title}</h3>
+                    <span className="votes-badge">{r.votes} VOTES</span>
+                  </div>
+
+                  <div className="movie-preferences">
+                    <button
+                      type="button"
+                      className={`preference-button ${
+                        preferences.liked.includes(r.movie_id) ? 'selected' : ''
+                      }`}
+                      onClick={() => onPreferenceChange(r, 'like')}
+                    >
+                      👍 LIKE
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`preference-button ${
+                        preferences.disliked.includes(r.movie_id) ? 'selected' : ''
+                      }`}
+                      onClick={() => onPreferenceChange(r, 'dislike')}
+                    >
+                      👎 DON'T LIKE
+                    </button>
+
+                    {(preferences.liked.includes(r.movie_id) ||
+                      preferences.disliked.includes(r.movie_id)) && (
+                      <button
+                        type="button"
+                        className="preference-button"
+                        onClick={() => onPreferenceChange(r, 'reset')}
+                      >
+                        ↺ RESET
+                      </button>
+                    )}
+                  </div>
                 <div className="bar" aria-hidden="true"><span style={{ width: `${(r.votes / maxVotes) * 100}%` }} /></div>
                 <p className="explanation">{r.explanation}</p>
                 <details><summary>VIEW SUPPORTING CONVERSATIONS (MAX. 5)</summary><ul>{r.supporters.map((s) => <li key={s.conversation_id}>Percakapan {s.conversation_id} · similarity {s.similarity.toFixed(3)}</li>)}</ul></details>
@@ -192,6 +476,7 @@ function Results({ result, sentiment }) {
             </li>
           ))}
         </ol>
+        )}
       </section>
       <details className="neighbors" open>
         <summary><span className="eyebrow">// NEIGHBORHOOD DATA</span><h2>Similar conversations</h2></summary>
@@ -210,11 +495,10 @@ export default function App() {
   const [result, setResult] = useState(null)
   const [sentiment, setSentiment] = useState(null)
   const [error, setError] = useState('')
-  const [hidden, setHidden] = useState(loadHidden) // K30: [{ title, movie_ids }]; disimpan di sessionStorage (satu tab)
-  const [notice, setNotice] = useState('')
+  const [preferences, setPreferences] = useState(loadPreferences)
   const [slow, setSlow] = useState(false)
+  const [notice, setNotice] = useState(null)
   const controllerRef = useRef(null)
-  const restoredRef = useRef(new Set()) // judul yang sengaja dihapus pengguna dari daftar
   const kError = validateInt(kText, 1, 200)
   const nError = validateInt(nText, 1, 50)
   const hasSettingsError = Boolean(kError || nError)
@@ -223,47 +507,187 @@ export default function App() {
   const isShortQuery = wordCount > 0 && wordCount < SHORT_QUERY_WORDS
   const loading = phase === 'loading'
 
-  useEffect(() => { saveHidden(hidden) }, [hidden])
+  useEffect(() => {
+  savePreferences(preferences)
+}, [preferences])
 
-  async function submit(text) {
-    if (!text.trim() || hasSettingsError) return
-    controllerRef.current?.abort()
-    const controller = new AbortController()
-    controllerRef.current = controller
-    setPhase('loading'); setError(''); setSentiment(null); setNotice(''); setSlow(false)
-    const slowTimer = window.setTimeout(() => setSlow(true), SLOW_HINT_MS)
-    const excludedIds = [...new Set(hidden.flatMap((h) => h.movie_ids))].slice(0, MAX_EXCLUDED_IDS)
-    // Sentimen hanya pelengkap: bila gagal, rekomendasi tetap ditampilkan.
-    const sentimentPromise = requestSentiment(text, controller.signal).catch(() => null)
-    try {
-      const data = await requestRecommendations({ query: text, k: Number.parseInt(kText, 10), n: Number.parseInt(nText, 10), excludedIds }, controller.signal)
-      const sentimentResult = await sentimentPromise
-      if (controller.signal.aborted) return
-      const incoming = data.excluded_movies ?? []
-      // Film yang sengaja dihapus pengguna tidak disimpan lagi di sesi, walau query masih memicunya.
-      const stillTriggered = incoming.filter((h) => restoredRef.current.has(h.title)).map((h) => h.title)
-      setHidden(incoming.filter((h) => !restoredRef.current.has(h.title)))
-      if (stillTriggered.length > 0) setNotice(`${stillTriggered.join(', ')} masih terdeteksi tidak disukai pada query ini, jadi belum muncul di hasil ini. Pada query berikutnya film itu tidak disembunyikan lagi.`)
-      setResult(data); setSentiment(sentimentResult); setPhase('done')
-      window.setTimeout(() => document.getElementById('results')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
-    } catch (err) {
-      if (err.name === 'AbortError') return
-      setError(err.message); setPhase('error')
-    } finally {
-      window.clearTimeout(slowTimer)
-      if (controllerRef.current === controller) setSlow(false)
+  
+async function submit(text, preferenceOverride = null) {
+  if (!text.trim() || hasSettingsError) return
+
+  const activePreferences = preferenceOverride ?? preferences
+  // true = pengguna mengirim query sendiri (bukan hitung ulang dari tombol).
+  const isNewQuery = preferenceOverride === null
+
+  controllerRef.current?.abort()
+
+  const controller = new AbortController()
+  controllerRef.current = controller
+
+  setPhase('loading')
+  setError('')
+  setSentiment(null)
+  setSlow(false)
+  setNotice(null)
+
+  const slowTimer = window.setTimeout(
+    () => setSlow(true),
+    SLOW_HINT_MS
+  )
+
+  const sentimentPromise = requestSentiment(
+    text,
+    controller.signal
+  ).catch(() => null)
+
+  try {
+    const send = (prefs) =>
+      requestRecommendations(
+        {
+          query: text,
+          k: Number.parseInt(kText, 10),
+          n: Number.parseInt(nText, 10),
+          excludedIds: getPreferenceIds(prefs.disliked),
+          likedIds: getPreferenceIds(prefs.liked),
+          automatic: prefs.automatic,
+        },
+        controller.signal
+      )
+
+    let used = activePreferences
+    let data = await send(used)
+
+    if (isNewQuery) {
+      // Penolakan terbaru mengalahkan tombol Like yang lama.
+      const liked = (data.detected_disliked_movies ?? []).reduce(
+        (rest, movie) => updatePreferenceGroups(rest, movie, false),
+        used.liked
+      )
+
+      if (getPreferenceIds(liked).length !== getPreferenceIds(used.liked).length) {
+        used = { ...used, liked }
+        data = await send(used)
+      }
+    }
+
+    // Kalimat positif tidak membuka film tersembunyi secara diam-diam:
+    // film tetap disembunyikan sampai pengguna menjawab tawaran.
+    const praised = data.detected_liked_movies ?? []
+    const pending = hiddenGroups(used).filter((movie) => overlaps(movie, praised))
+    let heldAutomatic = []
+
+    if (pending.length > 0) {
+      heldAutomatic = used.automatic.filter((movie) => overlaps(movie, praised))
+      data = await send({ ...used, disliked: [...used.disliked, ...pending] })
+    }
+
+    const sentimentResult = await sentimentPromise
+
+    if (controller.signal.aborted) return
+
+    const kept = (data.automatic_preferences ?? used.automatic).filter(
+      (movie) => !overlaps(movie, heldAutomatic)
+    )
+    const after = { ...used, automatic: [...kept, ...heldAutomatic] }
+    setPreferences(after)
+    // `preferences` masih berisi keadaan sebelum permintaan ini.
+    setNotice(buildNotice(preferences, after, data, text, isNewQuery, pending))
+    setResult(data)
+    setSentiment(sentimentResult)
+    setPhase('done')
+
+    window.setTimeout(() => {
+      document
+        .getElementById('results')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 80)
+  } catch (err) {
+    if (err.name === 'AbortError') return
+
+    setError(err.message)
+    setPhase('error')
+  } finally {
+    window.clearTimeout(slowTimer)
+
+    if (controllerRef.current === controller) {
+      setSlow(false)
     }
   }
-  function restoreHidden(title) {
-    restoredRef.current.add(title)
-    setHidden((current) => current.filter((h) => h.title !== title))
-    setNotice(`${title} tidak lagi disembunyikan. Kirim query baru untuk memperbarui hasil. Jika query masih berbunyi seperti "I hated ${title}", film itu bisa tersembunyi lagi pada hasil tersebut.`)
+}
+
+function changePreference(movie, choice) {
+  const next = {
+    disliked: preferences.disliked,
+    liked: preferences.liked,
+    // Tombol selalu menggantikan penilaian otomatis untuk film itu.
+    automatic: updatePreferenceGroups(preferences.automatic, movie, false),
   }
+
+  if (choice === 'like') {
+    next.disliked = updatePreferenceGroups(
+      next.disliked,
+      movie,
+      false
+    )
+    next.liked = updatePreferenceGroups(
+      next.liked,
+      movie,
+      true
+    )
+  } else if (choice === 'dislike') {
+    next.liked = updatePreferenceGroups(
+      next.liked,
+      movie,
+      false
+    )
+    next.disliked = updatePreferenceGroups(
+      next.disliked,
+      movie,
+      true
+    )
+  } else if (choice === 'reset') {
+    next.liked = updatePreferenceGroups(
+      next.liked,
+      movie,
+      false
+    )
+    next.disliked = updatePreferenceGroups(
+      next.disliked,
+      movie,
+      false
+    )
+  }
+
+  setPreferences(next)
+  setNotice(null)
+
+  // Langsung hitung ulang menggunakan query yang sama.
+  if (query.trim()) {
+    submit(query, next)
+  }
+}
+
+function resetPreference(movie) {
+  changePreference(movie, 'reset')
+}
+
+function likeDetectedMovie(movie) {
+  changePreference(movie, 'like')
+}
+
   function newSession() {
-    controllerRef.current?.abort()
-    restoredRef.current = new Set()
-    setHidden([]); setNotice(''); setQuery(''); setResult(null); setSentiment(null); setError(''); setSlow(false); setPhase('idle')
-  }
+  controllerRef.current?.abort()
+  controllerRef.current = null
+
+  setPreferences({ disliked: [], liked: [], automatic: [] })
+  setQuery('')
+  setResult(null)
+  setSentiment(null)
+  setError('')
+  setSlow(false)
+  setNotice(null)
+  setPhase('idle')
+}
   function handleSubmit(event) { event.preventDefault(); submit(query) }
   function handleExample(text) { setQuery(text); submit(text) }
   function resetSettings() { setKText(String(DEFAULT_K)); setNText(String(DEFAULT_N)) }
@@ -297,18 +721,54 @@ export default function App() {
               <div className="input-bottom"><span className="counter">{String(query.length).padStart(4, '0')} / {MAX_QUERY} CHARACTERS</span><button type="submit" className="primary" disabled={loading || hasSettingsError || !query.trim()}>{loading ? 'SEARCHING...' : 'RUN RECOMMENDATION'} <span>→</span></button></div>
               <div className="examples"><span className="examples-label">QUICK PROMPTS //</span>{EXAMPLES.map((text) => <button key={text} type="button" className="chip" disabled={loading || hasSettingsError} onClick={() => handleExample(text)}>{text}</button>)}</div>
               <div className="examples"><span className="examples-label">COBA SEMBUNYIKAN FILM //</span>{DISLIKE_EXAMPLES.map((text) => <button key={text} type="button" className="chip" disabled={loading || hasSettingsError} onClick={() => handleExample(text)}>{text}</button>)}</div>
+              <div className="session-actions">
+                <button
+                  type="button"
+                  className="link-button reset new-session-button"
+                  onClick={newSession}
+                  disabled={loading || (!query && !result && preferences.disliked.length === 0 && preferences.liked.length === 0 && preferences.automatic.length === 0)}
+                >
+                  ↺ MULAI SESI BARU
+                </button>
+              </div>
               <p className="field-hint help-text">Tulis dalam bahasa Inggris. Jika tidak menyukai sebuah film, sebutkan judulnya satu per satu (misalnya “I hated Get Out”); film itu disembunyikan selama sesi ini. Ketidaksukaan genre (“I hate horror”) belum ditangani.</p>
-              <details className="advanced"><summary>ADVANCED CONFIGURATION <span>＋</span></summary><div className="advanced-fields"><label>k: NEIGHBOR COUNT (1–200)<input type="number" min="1" max="200" value={kText} onChange={(e) => setKText(e.target.value)} aria-invalid={kError ? 'true' : undefined}/>{kError && <span className="field-error">{kError}</span>}</label><label>N: MOVIE RESULTS (1–50)<input type="number" min="1" max="50" value={nText} onChange={(e) => setNText(e.target.value)} aria-invalid={nError ? 'true' : undefined}/>{nError && <span className="field-error">{nError}</span>}</label><button type="button" className="link-button reset" onClick={resetSettings} disabled={isDefaultSettings}>RESET DEFAULTS (K=90, N=10)</button><button type="button" className="link-button reset" onClick={newSession} disabled={loading || (hidden.length === 0 && !result && !query)}>MULAI SESI BARU (KOSONGKAN FILM DISEMBUNYIKAN)</button></div></details>
+              <details className="advanced"><summary>ADVANCED CONFIGURATION <span>＋</span></summary><div className="advanced-fields"><label>k: NEIGHBOR COUNT (1–200)<input type="number" min="1" max="200" value={kText} onChange={(e) => setKText(e.target.value)} aria-invalid={kError ? 'true' : undefined}/>{kError && <span className="field-error">{kError}</span>}</label><label>N: MOVIE RESULTS (1–50)<input type="number" min="1" max="50" value={nText} onChange={(e) => setNText(e.target.value)} aria-invalid={nError ? 'true' : undefined}/>{nError && <span className="field-error">{nError}</span>}</label><button type="button" className="link-button reset" onClick={resetSettings} disabled={isDefaultSettings}>RESET DEFAULTS (K=90, N=10)</button></div></details>
             </div>
             <div className="terminal-bottom"><span><i/> READY TO PROCESS</span><span>POWERED BY NBCRS</span></div>
           </form>
           <div aria-live="polite" className="live-output">
             {phase === 'idle' && <HowItWorks/>}
-            <HiddenPanel hidden={hidden} notice={notice} onRestore={restoreHidden}/>
+            <PreferenceNotice
+              notice={notice}
+              onShow={resetPreference}
+              onKeep={(movie) =>
+                setNotice((current) => ({
+                  ...current,
+                  offers: current.offers.filter((offer) => offer.title !== movie.title),
+                }))
+              }
+            />
+            <PreferencePanel
+              disliked={preferences.disliked}
+              liked={preferences.liked}
+              detected={preferences.automatic}
+              onReset={resetPreference}
+              onLikeDetected={likeDetectedMovie}
+            />
             {loading && <p className="status"><span className="spinner"/> SCANNING NEIGHBORHOOD DATABASE...{slow && <span className="slow-hint"> Permintaan pertama yang memuat judul film bisa lebih lama karena model dimuat.</span>}</p>}
             {phase === 'error' && <div className="alert" role="alert"><strong>! SYSTEM ERROR</strong><br/>{error}</div>}
-            {phase === 'done' && result.status === 'empty_query' && <p className="status">{result.message}</p>}
-            {phase === 'done' && result.status === 'ok' && <Results result={result} sentiment={sentiment}/>}
+            {phase === 'done' && result.status !== 'ok' && <p className="status">{result.message}</p>}
+            {phase === 'done' && result.status === 'ok' && (
+              <Results
+                result={result}
+                sentiment={sentiment}
+                preferences={{
+                  liked: getPreferenceIds(preferences.liked),
+                  disliked: getPreferenceIds(preferences.disliked),
+                }}
+                onPreferenceChange={changePreference}
+              />
+            )}
           </div>
         </section>
 

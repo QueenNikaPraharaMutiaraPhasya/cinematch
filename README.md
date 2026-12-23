@@ -18,7 +18,7 @@ Embedding hanya dipakai untuk mencari percakapan yang mirip. Peringkat film bera
 Dua tambahan di atas NB dasar (keduanya aktif di aplikasi, lihat bagian "Preferensi negatif"):
 
 - **K29**: suara dari film yang ditolak pencarinya (`liked = 0`) di percakapan tetangga tidak dihitung.
-- **K30**: film yang ditolak pengguna **di query** disembunyikan selama sesi itu.
+- **K30**: film yang ditolak pengguna (lewat teks atau tombol **Don't Like**) disembunyikan selama sesi itu.
 
 ## Data
 
@@ -59,7 +59,23 @@ Catatan membaca hasil:
 
 ### K30: sentimen pada query (per sesi)
 
-CineMatch dapat menyembunyikan film yang Anda tolak dalam query. Contoh: "I hated Get Out but I loved The Sixth Sense, give me something scary". Get Out tidak muncul pada hasil, dan film itu tampil di panel "Film disembunyikan" yang bisa dihapus per film. Efeknya hanya pada sesi Anda; pengguna lain tidak terpengaruh.
+CineMatch menyembunyikan film yang Anda tolak, baik lewat teks maupun tombol. Contoh: "I hated Get Out, give me something scary". Efeknya hanya pada sesi Anda; pengguna lain tidak terpengaruh.
+
+Perilaku dalam satu sesi:
+
+| Tindakan pengguna | Yang terjadi |
+|---|---|
+| Menolak film di teks, atau klik **Don't Like** | Film disembunyikan dan diingat pada query berikutnya; muncul pemberitahuan |
+| Memuji film tersembunyi di teks, atau menyebutnya secara netral | Muncul tawaran **"Tampilkan lagi?"**; film tidak dibuka tanpa jawaban |
+| Klik **Ya, tampilkan**, **Like**, atau **Reset** | Film tidak disembunyikan lagi |
+| Menolak di teks film yang sebelumnya di-**Like** | Penolakan terbaru yang berlaku |
+| Klik **Mulai sesi baru** | Semua preferensi dikosongkan |
+
+Film yang dibuka lagi tidak otomatis masuk Top-N; peringkatnya tetap ditentukan suara tetangga.
+
+**Similar Conversations:** percakapan yang *menyarankan* film tersembunyi, atau yang teksnya *menyebut* film itu, dibuang sebelum voting dan diganti percakapan berikutnya yang paling mirip. Judul tanpa tahun yang sangat pendek atau umum tidak dicocokkan pada teks percakapan.
+
+**Like:** percakapan yang menyarankan film ber-Like didahulukan, paling banyak setengah dari k (pilihan desain, tidak dituning), agar query tetap berpengaruh. Evaluasi resmi tidak memakai Like.
 
 Cara kerja:
 
@@ -129,7 +145,7 @@ Expand-Archive -Path data\raw\redial_dataset.zip -DestinationPath data\raw\redia
 .\.venv\Scripts\python.exe -m pytest backend/tests -q
 ```
 
-Jalankan dari folder proyek (bukan dari `frontend`), karena pengaturan ada di `pytest.ini`. Hasil terakhir yang diverifikasi (20 Desember 2026): **206 passed**. Tes tidak memuat model ABSA/Cardiff asli (memakai pengganti palsu).
+Jalankan dari folder proyek (bukan dari `frontend`), karena pengaturan ada di `pytest.ini`. Pada 23 Desember 2026 tercatat **228 passed**, sebelum tes penyaringan teks percakapan dan batas Like ditambahkan. Tes tidak memuat model ABSA/Cardiff asli (memakai pengganti palsu).
 
 **5. Evaluasi (opsional, butuh beberapa menit)**
 
@@ -176,11 +192,19 @@ Buka <http://localhost:5173> (harus persis alamat ini; backend hanya mengizinkan
 | `k` | 90 | 1 sampai 200 |
 | `n` | 10 | 1 sampai 50 |
 | `show_neighbors` | 10 | 0 sampai 50 |
-| `excluded_movie_ids` | `[]` | maksimal 200 ID |
+| `excluded_movie_ids` | `[]` | maksimal 200 ID (tombol Don't Like) |
+| `liked_movie_ids` | `[]` | maksimal 200 ID (tombol Like) |
+| `automatic_preferences` | `[]` | maksimal 200 entri (penolakan dari teks) |
 
 Query kosong menghasilkan HTTP 200 dengan `status: "empty_query"`. Masukan di luar batas ditolak dengan HTTP 422.
 
-Respons memuat `excluded_movies` (`[{title, movie_ids}]`): gabungan daftar yang dikirim klien dan film yang baru terdeteksi ditolak pada query ini. Backend **tidak menyimpan state**; klien harus mengirim ulang `movie_ids` itu pada permintaan berikutnya. Frontend menyimpannya di `sessionStorage` (kunci `cinematch.excluded.v1`, maksimal 200 ID), sehingga bertahan saat halaman di-refresh dalam tab yang sama dan hilang saat tab ditutup atau tombol "Mulai sesi baru" ditekan.
+Respons memuat:
+
+- `excluded_movies`: semua film yang disembunyikan pada permintaan ini.
+- `detected_disliked_movies` dan `detected_liked_movies`: film yang dinilai negatif atau positif pada query ini.
+- `automatic_preferences`: penolakan dari teks yang harus dikirim lagi pada permintaan berikutnya.
+
+Backend **tidak menyimpan state**. Frontend menyimpan preferensi di `sessionStorage` (kunci `cinematch.preferences.v1`), sehingga bertahan saat halaman di-refresh dalam tab yang sama dan hilang saat tab ditutup atau sesi baru dimulai. Konfirmasi "Tampilkan lagi?" ditangani di frontend: pada API, penilaian positif langsung menghapus penolakan dari `automatic_preferences`.
 
 `POST /sentiment` (`{"text": "..."}`) mengembalikan label sentimen keseluruhan (model Cardiff). Hanya untuk badge tampilan; tidak memengaruhi ranking.
 
@@ -201,6 +225,8 @@ cinematch/
 │   │       ├── dislike_metric.py    # metrik film ditolak muncul di hasil
 │   │       ├── sentiment.py         # Cardiff (badge dan cadangan K30)
 │   │       ├── absa.py              # ABSA DeBERTa (jalur utama K30)
+│   │       ├── preferences.py       # preferensi otomatis per sesi
+│   │       ├── context_filter.py    # saring teks percakapan yang menyebut film ditolak
 │   │       └── query_sentiment.py   # K30: cocokkan judul, klausa, pengecualian
 │   └── tests/                       # test_nb, test_recommender, test_evaluation, test_api,
 │                                    # test_api_excluded, test_absa, test_query_sentiment*, dll.
