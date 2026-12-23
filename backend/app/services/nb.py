@@ -108,8 +108,10 @@ def find_neighbors(
     exclude_rows:
         Percakapan pendukung film Don't Like yang harus dibuang.
 
-    Tetangga prioritas tetap diurutkan berdasarkan similarity.
-    Sisa kuota diisi tetangga biasa berdasarkan similarity.
+    Paling banyak setengah k (minimal 1) yang diprioritaskan, dipilih
+    menurut similarity, agar query tetap berpengaruh walau film Like
+    muncul di ratusan percakapan (keputusan desain, bukan hasil tuning).
+    Sisa kuota diisi percakapan paling mirip, apa pun filmnya.
     """
     if k < 1:
         raise ValueError("k harus >= 1")
@@ -152,7 +154,7 @@ def find_neighbors(
             key=lambda row: (-float(sims[row]), row),
         ),
         dtype=int,
-    )
+    )[: max(1, k // 2)]
 
     # Tetangga biasa tidak boleh menduplikasi tetangga prioritas.
     remaining_rows = valid_rows[
