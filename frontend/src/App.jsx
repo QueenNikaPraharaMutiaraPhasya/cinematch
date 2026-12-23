@@ -58,6 +58,13 @@ function capPreferenceGroups(groups) {
   return kept
 }
 
+function capAutomatic(groups) {
+  return capPreferenceGroups(groups).map((group) => ({
+    ...group,
+    sentiment: 'NEGATIVE',
+  }))
+}
+
 function loadPreferences() {
   try {
     const parsed = JSON.parse(
@@ -65,7 +72,7 @@ function loadPreferences() {
     )
 
     if (!parsed || typeof parsed !== 'object') {
-      return { disliked: [], liked: [] }
+      return { disliked: [], liked: [], automatic: [] }
     }
 
     const valid = (items) => {
@@ -82,9 +89,10 @@ function loadPreferences() {
     return {
       disliked: capPreferenceGroups(valid(parsed.disliked)),
       liked: capPreferenceGroups(valid(parsed.liked)),
+      automatic: capAutomatic(valid(parsed.automatic)),
     }
   } catch {
-    return { disliked: [], liked: [] }
+    return { disliked: [], liked: [], automatic: [] }
   }
 }
 
@@ -95,6 +103,7 @@ function savePreferences(preferences) {
       JSON.stringify({
         disliked: capPreferenceGroups(preferences.disliked),
         liked: capPreferenceGroups(preferences.liked),
+        automatic: capAutomatic(preferences.automatic),
       })
     )
   } catch {
@@ -134,7 +143,7 @@ function updatePreferenceGroups(groups, movie, add) {
 
 
 async function requestRecommendations(
-  { query, k, n, excludedIds, likedIds },
+  { query, k, n, excludedIds, likedIds, automatic },
   signal
 ) {
   let response
@@ -150,6 +159,7 @@ async function requestRecommendations(
         show_neighbors: 10,
         excluded_movie_ids: excludedIds,
         liked_movie_ids: likedIds,
+        automatic_preferences: automatic,
       }),
       signal,
     })
@@ -189,6 +199,80 @@ async function requestSentiment(text, signal) {
   })
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   return response.json()
+}
+
+const plainTitle = (title) => title.replace(/\s*\(\d{4}\)\s*$/, '')
+
+const hiddenGroups = (prefs) => [...prefs.disliked, ...prefs.automatic]
+
+const overlaps = (movie, groups) => {
+  const ids = new Set(groups.flatMap((group) => group.movie_ids))
+  return movie.movie_ids.some((id) => ids.has(id))
+}
+
+function mentions(text, title) {
+  const name = plainTitle(title)
+  if (name.length < 3) return false
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?<!\\w)${escaped}(?!\\w)`, name.length >= 5 ? 'i' : '').test(text)
+}
+
+// Apa yang berubah pada daftar film tersembunyi, dan apa yang perlu ditawarkan.
+function buildNotice(before, after, data, text, isNewQuery, pending) {
+  const old = hiddenGroups(before)
+  const now = hiddenGroups(after)
+  const shown = old
+    .filter((movie) => !overlaps(movie, now))
+    .map((movie) => ({
+      ...movie,
+      rank: data.recommendations.find(
+        (r) => movie.movie_ids.includes(r.movie_id) || plainTitle(r.title) === plainTitle(movie.title)
+      )?.rank,
+    }))
+  const hidden = now.filter((movie) => !overlaps(movie, old))
+  const offers = now.filter(
+    (movie) =>
+      overlaps(movie, pending) ||
+      (isNewQuery &&
+        mentions(text, movie.title) &&
+        !overlaps(movie, data.detected_disliked_movies ?? []))
+  )
+  return shown.length || hidden.length || offers.length ? { shown, hidden, offers } : null
+}
+
+function PreferenceNotice({ notice, onShow, onKeep }) {
+  if (!notice || !(notice.shown.length || notice.hidden.length || notice.offers.length)) return null
+  return (
+    <section className="hidden-panel" role="status" aria-label="Perubahan preferensi">
+      <span className="eyebrow">// PREFERENCE UPDATE</span>
+      {notice.shown.map((movie) => (
+        <p key={`shown-${movie.title}`} className="meta">
+          <strong>{plainTitle(movie.title)}</strong> tidak disembunyikan lagi.{' '}
+          {movie.rank
+            ? `Ada di rekomendasi peringkat ${movie.rank}.`
+            : 'Belum masuk daftar teratas untuk query ini, karena peringkat ditentukan oleh suara percakapan serupa.'}
+        </p>
+      ))}
+      {notice.hidden.map((movie) => (
+        <p key={`hidden-${movie.title}`} className="meta">
+          <strong>{plainTitle(movie.title)}</strong> sekarang disembunyikan selama sesi ini.
+        </p>
+      ))}
+      {notice.offers.length > 0 && (
+        <ul className="hidden-list">
+          {notice.offers.map((movie) => (
+            <li key={`offer-${movie.title}`}>
+              <span className="hidden-title">
+                Kamu menyebut {plainTitle(movie.title)}, yang masih disembunyikan. Tampilkan lagi?
+              </span>
+              <button type="button" className="hidden-remove" onClick={() => onShow(movie)}>YA, TAMPILKAN</button>
+              <button type="button" className="hidden-remove" onClick={() => onKeep(movie)}>TIDAK</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
 }
 
 function HowItWorks() {
@@ -304,8 +388,8 @@ function PreferencePanel({
         <>
           <h3>Deteksi negatif otomatis ({detected.length})</h3>
           <p className="meta">
-            Sistem mendeteksi sentimen negatif dari query. Jika deteksi
-            keliru, pilih Like untuk mengizinkan film ini kembali.
+            Terdeteksi tidak disukai dari tulisanmu dan diingat selama sesi ini.
+            Jika deteksi keliru, pilih Like untuk mengizinkan film ini kembali.
           </p>
           <ul className="hidden-list">
             {detected.map((movie) => (
@@ -413,6 +497,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [preferences, setPreferences] = useState(loadPreferences)
   const [slow, setSlow] = useState(false)
+  const [notice, setNotice] = useState(null)
   const controllerRef = useRef(null)
   const kError = validateInt(kText, 1, 200)
   const nError = validateInt(nText, 1, 50)
@@ -431,9 +516,8 @@ async function submit(text, preferenceOverride = null) {
   if (!text.trim() || hasSettingsError) return
 
   const activePreferences = preferenceOverride ?? preferences
-
-  const dislikedIds = getPreferenceIds(activePreferences.disliked)
-  const likedIds = getPreferenceIds(activePreferences.liked)
+  // true = pengguna mengirim query sendiri (bukan hitung ulang dari tombol).
+  const isNewQuery = preferenceOverride === null
 
   controllerRef.current?.abort()
 
@@ -444,6 +528,7 @@ async function submit(text, preferenceOverride = null) {
   setError('')
   setSentiment(null)
   setSlow(false)
+  setNotice(null)
 
   const slowTimer = window.setTimeout(
     () => setSlow(true),
@@ -456,21 +541,57 @@ async function submit(text, preferenceOverride = null) {
   ).catch(() => null)
 
   try {
-    const data = await requestRecommendations(
-      {
-        query: text,
-        k: Number.parseInt(kText, 10),
-        n: Number.parseInt(nText, 10),
-        excludedIds: dislikedIds,
-        likedIds,
-      },
-      controller.signal
-    )
+    const send = (prefs) =>
+      requestRecommendations(
+        {
+          query: text,
+          k: Number.parseInt(kText, 10),
+          n: Number.parseInt(nText, 10),
+          excludedIds: getPreferenceIds(prefs.disliked),
+          likedIds: getPreferenceIds(prefs.liked),
+          automatic: prefs.automatic,
+        },
+        controller.signal
+      )
+
+    let used = activePreferences
+    let data = await send(used)
+
+    if (isNewQuery) {
+      // Penolakan terbaru mengalahkan tombol Like yang lama.
+      const liked = (data.detected_disliked_movies ?? []).reduce(
+        (rest, movie) => updatePreferenceGroups(rest, movie, false),
+        used.liked
+      )
+
+      if (getPreferenceIds(liked).length !== getPreferenceIds(used.liked).length) {
+        used = { ...used, liked }
+        data = await send(used)
+      }
+    }
+
+    // Kalimat positif tidak membuka film tersembunyi secara diam-diam:
+    // film tetap disembunyikan sampai pengguna menjawab tawaran.
+    const praised = data.detected_liked_movies ?? []
+    const pending = hiddenGroups(used).filter((movie) => overlaps(movie, praised))
+    let heldAutomatic = []
+
+    if (pending.length > 0) {
+      heldAutomatic = used.automatic.filter((movie) => overlaps(movie, praised))
+      data = await send({ ...used, disliked: [...used.disliked, ...pending] })
+    }
 
     const sentimentResult = await sentimentPromise
 
     if (controller.signal.aborted) return
 
+    const kept = (data.automatic_preferences ?? used.automatic).filter(
+      (movie) => !overlaps(movie, heldAutomatic)
+    )
+    const after = { ...used, automatic: [...kept, ...heldAutomatic] }
+    setPreferences(after)
+    // `preferences` masih berisi keadaan sebelum permintaan ini.
+    setNotice(buildNotice(preferences, after, data, text, isNewQuery, pending))
     setResult(data)
     setSentiment(sentimentResult)
     setPhase('done')
@@ -498,6 +619,8 @@ function changePreference(movie, choice) {
   const next = {
     disliked: preferences.disliked,
     liked: preferences.liked,
+    // Tombol selalu menggantikan penilaian otomatis untuk film itu.
+    automatic: updatePreferenceGroups(preferences.automatic, movie, false),
   }
 
   if (choice === 'like') {
@@ -536,6 +659,7 @@ function changePreference(movie, choice) {
   }
 
   setPreferences(next)
+  setNotice(null)
 
   // Langsung hitung ulang menggunakan query yang sama.
   if (query.trim()) {
@@ -555,12 +679,13 @@ function likeDetectedMovie(movie) {
   controllerRef.current?.abort()
   controllerRef.current = null
 
-  setPreferences({ disliked: [], liked: [] })
+  setPreferences({ disliked: [], liked: [], automatic: [] })
   setQuery('')
   setResult(null)
   setSentiment(null)
   setError('')
   setSlow(false)
+  setNotice(null)
   setPhase('idle')
 }
   function handleSubmit(event) { event.preventDefault(); submit(query) }
@@ -601,7 +726,7 @@ function likeDetectedMovie(movie) {
                   type="button"
                   className="link-button reset new-session-button"
                   onClick={newSession}
-                  disabled={loading || (!query && !result && preferences.disliked.length === 0 && preferences.liked.length === 0)}
+                  disabled={loading || (!query && !result && preferences.disliked.length === 0 && preferences.liked.length === 0 && preferences.automatic.length === 0)}
                 >
                   ↺ MULAI SESI BARU
                 </button>
@@ -613,22 +738,26 @@ function likeDetectedMovie(movie) {
           </form>
           <div aria-live="polite" className="live-output">
             {phase === 'idle' && <HowItWorks/>}
+            <PreferenceNotice
+              notice={notice}
+              onShow={resetPreference}
+              onKeep={(movie) =>
+                setNotice((current) => ({
+                  ...current,
+                  offers: current.offers.filter((offer) => offer.title !== movie.title),
+                }))
+              }
+            />
             <PreferencePanel
               disliked={preferences.disliked}
               liked={preferences.liked}
-              detected={(result?.detected_disliked_movies ?? []).filter((movie) => {
-                const resolvedIds = new Set([
-                  ...getPreferenceIds(preferences.liked),
-                  ...getPreferenceIds(preferences.disliked),
-                ])
-                return !(movie.movie_ids ?? []).some((id) => resolvedIds.has(id))
-              })}
+              detected={preferences.automatic}
               onReset={resetPreference}
               onLikeDetected={likeDetectedMovie}
             />
             {loading && <p className="status"><span className="spinner"/> SCANNING NEIGHBORHOOD DATABASE...{slow && <span className="slow-hint"> Permintaan pertama yang memuat judul film bisa lebih lama karena model dimuat.</span>}</p>}
             {phase === 'error' && <div className="alert" role="alert"><strong>! SYSTEM ERROR</strong><br/>{error}</div>}
-            {phase === 'done' && result.status === 'empty_query' && <p className="status">{result.message}</p>}
+            {phase === 'done' && result.status !== 'ok' && <p className="status">{result.message}</p>}
             {phase === 'done' && result.status === 'ok' && (
               <Results
                 result={result}

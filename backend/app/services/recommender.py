@@ -16,6 +16,7 @@ from .nb import (
     load_data,
     recommend,
 )
+from .context_filter import rows_mentioning_movies
 from .query_sentiment import build_title_index
 
 MODEL_NAME = "all-MiniLM-L6-v2"
@@ -136,6 +137,13 @@ class Recommender:
             excluded,
             self.movie_rows_index,
         )
+        # Juga percakapan yang hanya MENYEBUT film itu di teksnya.
+        if excluded:
+            excluded_rows |= rows_mentioning_movies(
+                excluded,
+                self.title_index,
+                self.data.contexts,
+            )
 
         # Semua percakapan yang mendukung film Like diprioritaskan.
         priority_rows = rows_supporting_movies(
